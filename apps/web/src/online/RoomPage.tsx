@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
 import {
   kartCup,
+  grandPrixCanCelebrate,
   kartTrackName,
   nicknameSchema,
   roomCodeSchema,
@@ -21,10 +22,11 @@ import { PodiumStage } from "../race/PodiumStage";
 import { UnlockNotice } from "../unlocks/UnlockViews";
 import { useGrandPrixUnlocks } from "../unlocks/unlocks";
 import { podiumFromTable, podiumPlaces } from "../kart/podium";
+import { preloadKartCanvas } from "../kart/KartDriverView";
 import type { RaceStage } from "../kart/race-stage";
 import { AccessControls, InvitePanel, PlayerRow } from "./lobby-parts";
 import { EmoteBar, EmoteFeed } from "./emotes";
-import { serverOffset } from "../live/server-clock";
+import { serverTime } from "../live/server-clock";
 import {
   saveDriver,
   saveName,
@@ -38,6 +40,7 @@ import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
 import { playSfx } from "../audio/sfx";
 import { SoundButton } from "../audio/SoundSettings";
+import { lookupRoom, type RoomLookup } from "../api/rooms";
 
 export function RoomPage() {
   const params = useParams();
@@ -52,15 +55,76 @@ export function RoomPage() {
         Room codes are four letters. Ask the host to share the link again.
       </Notice>
     );
-  if (!identity) return <NameGate code={code.data} onReady={setIdentity} />;
+  if (!identity)
+    return <InviteGate key={code.data} code={code.data} onReady={setIdentity} />;
   return <Room code={code.data} identity={identity} />;
 }
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+function InviteGate({
+  code,
+  onReady,
+}: {
+  code: string;
+  onReady: (identity: Identity) => void;
+}) {
+  const [lookup, setLookup] = useState<RoomLookup>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void lookupRoom(code).then((result) => {
+      if (current) setLookup(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [code, attempt]);
+
+  if (lookup === "found") return <NameGate code={code} onReady={onReady} />;
+  if (lookup === "missing")
+    return <Notice title="This room has closed">Ask the host for a new invite.</Notice>;
+  return (
+    <main className="mx-auto grid max-w-xl gap-4 px-4 pt-16">
+      <h1 className="wordmark text-4xl">
+        {lookup === "unavailable"
+          ? "Could not reach the room"
+          : `Checking room ${code}…`}
+      </h1>
+      {lookup === "unavailable" && (
+        <Button
+          className="justify-self-start"
+          onClick={() => {
+            setLookup(undefined);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Try again
+        </Button>
+      )}
+      <LinkButton to="/play" className="justify-self-start">
+        Back
+      </LinkButton>
+    </main>
+  );
+}
+
+function Notice({
+  title,
+  children,
+  reload = false,
+}: {
+  title: string;
+  children: React.ReactNode;
+  reload?: boolean;
+}) {
   return (
     <main className="mx-auto grid max-w-xl gap-4 px-4 pt-16">
       <h1 className="wordmark text-4xl">{title}</h1>
       <p className="text-muted">{children}</p>
+      {reload && (
+        <Button className="justify-self-start" onClick={() => location.reload()}>
+          Reload game
+        </Button>
+      )}
       <LinkButton to="/play" className="justify-self-start">
         Back
       </LinkButton>
@@ -114,10 +178,15 @@ function NameGate({
 }
 
 const stagePhase = { countdown: "grid", racing: "racing", results: "done" } as const;
-const serverNow = () => Date.now() + (serverOffset() ?? 0);
+const serverNow = serverTime;
 
 function Room({ code, identity }: { code: string; identity: Identity }) {
   const room = useRoom(code, identity);
+  const [initialMap, setInitialMap] = useState(false);
+  const [muteReactions, setMuteReactions] = useState(false);
+  const prepareRace = useCallback(async () => {
+    setInitialMap(!(await preloadKartCanvas()));
+  }, []);
   const view = room.room;
   const reduced = usePrefersReducedMotion();
   const drivers = useMemo(
@@ -157,8 +226,12 @@ function Room({ code, identity }: { code: string; identity: Identity }) {
       <Notice title="This room is full">{room.message ?? "Try another room."}</Notice>
     );
   if (room.status === "closed")
+    return <Notice title="This room has closed">Ask the host for a new invite.</Notice>;
+  if (room.status === "incompatible")
     return (
-      <Notice title="This room has closed">Create a new room to race again.</Notice>
+      <Notice title="The game version changed" reload>
+        {room.message}
+      </Notice>
     );
   if (room.status === "kicked")
     return (
@@ -172,14 +245,28 @@ function Room({ code, identity }: { code: string; identity: Identity }) {
         The host is not letting new racers in right now. Ask them to unlock it.
       </Notice>
     );
+  if (room.status === "replaced")
+    return (
+      <Notice title="This seat moved to another tab">
+        Continue racing in the tab that joined most recently.
+      </Notice>
+    );
   if (!view)
     return (
-      <main className="grid min-h-dvh place-items-center px-4">
+      <main className="grid min-h-dvh place-content-center justify-items-center gap-4 px-4">
         <p role="status" className="text-lg text-muted">
           {room.status === "reconnecting"
             ? "Reconnecting to the room…"
             : "Joining the room…"}
         </p>
+        <LinkButton to="/play" variant="secondary">
+          Back to play
+        </LinkButton>
+        {room.status === "reconnecting" ? (
+          <Button variant="secondary" onClick={() => location.reload()}>
+            Retry now
+          </Button>
+        ) : null}
       </main>
     );
 
@@ -194,7 +281,9 @@ function Room({ code, identity }: { code: string; identity: Identity }) {
   return (
     <>
       <ConnectionBanner status={room.status} />
-      <EmoteFeed emotes={room.emotes} names={names} selfId={view.selfId} />
+      {muteReactions ? null : (
+        <EmoteFeed emotes={room.emotes} names={names} selfId={view.selfId} />
+      )}
       <AnimatePresence mode="wait" initial={false}>
         {racing && stage ? (
           <motion.div
@@ -210,11 +299,25 @@ function Room({ code, identity }: { code: string; identity: Identity }) {
               connected={connected}
               actions={actions}
               drivers={drivers}
+              initialMap={initialMap}
+              driveSettings={
+                driving && view.phase === "racing" && view.raceId ? (
+                  <RetireControl
+                    raceId={view.raceId}
+                    request={room.api.request}
+                    connected={connected}
+                  />
+                ) : undefined
+              }
               footer={<p className="text-muted">Waiting for everyone to finish…</p>}
             />
             {!driving ? (
               <div className="mx-auto max-w-4xl px-4 pb-10">
                 <EmoteBar onSend={room.api.emote} disabled={!connected} />
+                <ReactionMute muted={muteReactions} onChange={setMuteReactions} />
+                <LinkButton to="/play" variant="secondary">
+                  Leave room
+                </LinkButton>
               </div>
             ) : null}
           </motion.div>
@@ -231,6 +334,9 @@ function Room({ code, identity }: { code: string; identity: Identity }) {
               request={room.api.request}
               onEmote={room.api.emote}
               connected={connected}
+              prepareRace={prepareRace}
+              muteReactions={muteReactions}
+              onMuteReactions={setMuteReactions}
             />
           </motion.div>
         )}
@@ -260,26 +366,108 @@ function ConnectionBanner({ status }: { status: string }) {
 
 type Request = ReturnType<typeof useRoom>["api"]["request"];
 
+function RetireControl({
+  raceId,
+  request,
+  connected,
+}: {
+  raceId: string;
+  request: Request;
+  connected: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  return (
+    <div className="grid justify-items-start gap-2">
+      {confirming ? (
+        <>
+          <p>You’ll receive a DNF and can watch the rest of the race.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setConfirming(false)}
+            >
+              Keep racing
+            </Button>
+            <Button
+              type="button"
+              disabled={!connected || busy}
+              onClick={async () => {
+                setBusy(true);
+                const ack = await request({ type: "retire", raceId });
+                setBusy(false);
+                if (!ack.ok) setMessage(ack.message ?? "Could not retire.");
+                else setConfirming(false);
+              }}
+            >
+              {busy ? "Retiring…" : "Retire"}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!connected}
+          onClick={() => setConfirming(true)}
+        >
+          Retire from this race…
+        </Button>
+      )}
+      {message ? <p role="status">{message}</p> : null}
+    </div>
+  );
+}
+
+function ReactionMute({
+  muted,
+  onChange,
+}: {
+  muted: boolean;
+  onChange: (muted: boolean) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      aria-pressed={muted}
+      onClick={() => onChange(!muted)}
+    >
+      Mute reactions
+    </Button>
+  );
+}
+
 function Lobby({
   view,
   request,
   onEmote,
   connected,
+  prepareRace,
+  muteReactions,
+  onMuteReactions,
 }: {
   view: RoomView;
   request: Request;
   onEmote: (emote: KartEmote) => void;
   connected: boolean;
+  prepareRace: () => Promise<void>;
+  muteReactions: boolean;
+  onMuteReactions: (muted: boolean) => void;
 }) {
   const host = view.hostId === view.selfId;
   const self = view.players.find((player) => player.playerId === view.selfId);
   const [notice, setNotice] = useState("");
   const [starting, setStarting] = useState(false);
   const [readying, setReadying] = useState(false);
+  const [endingCup, setEndingCup] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   // The room decides; this count only labels the start button.
   const waiting = view.players.filter(
     (p) => p.connected && p.playerId !== view.hostId && !p.ready,
-  ).length;
+  );
   const change = async (settings: RoomSettings) => {
     const ack = await request({ type: "settings", settings });
     setNotice(ack.ok ? "" : (ack.message ?? "Could not change the race."));
@@ -298,6 +486,8 @@ function Lobby({
   );
   const gp = view.grandPrix;
   const gpFinished = Boolean(gp && gp.round >= gp.total);
+  const cupLocked = Boolean(gp && !gpFinished);
+  const myCupRow = gp?.table.find((row) => row.playerId === view.selfId);
   useMusic(view.phase === "results" && gpFinished ? "podium" : "menu");
   useEffect(() => {
     if (view.phase === "results" && gpFinished) playSfx("podium");
@@ -309,11 +499,11 @@ function Lobby({
       : undefined;
   // A finished Grand Prix may unlock paints and drivers on this device.
   const freshUnlocks = useGrandPrixUnlocks(
-    view.phase === "results" && gp && gpFinished
+    view.phase === "results" && gp && gpFinished && grandPrixCanCelebrate(myCupRow)
       ? {
           key: `${view.code}:${gp.cupId}:${gp.table.map((row) => `${row.playerId}=${row.points}`).join(",")}`,
           cupId: gp.cupId,
-          place: gp.table.find((row) => row.playerId === view.selfId)?.place,
+          place: myCupRow?.place,
         }
       : null,
   );
@@ -393,16 +583,26 @@ function Lobby({
             disabled={readying || !connected}
             onClick={async () => {
               setReadying(true);
-              const ack = await request({ type: "ready", ready: !self.ready });
+              if (!self.ready) await prepareRace();
+              const ack = await request({
+                type: "ready",
+                ready: !self.ready,
+                setupVersion: view.setupVersion,
+              });
               setReadying(false);
               if (ack.ok) playSfx(self.ready ? "ui-tap" : "ui-confirm");
               else setNotice(ack.message ?? "Could not change that.");
             }}
           >
-            {self.ready ? "Ready ✓ (tap to cancel)" : "I’m ready"}
+            {readying
+              ? "Getting ready…"
+              : self.ready
+                ? "Ready ✓ (tap to cancel)"
+                : "I’m ready"}
           </Button>
         ) : null}
         <EmoteBar onSend={onEmote} disabled={!connected} />
+        <ReactionMute muted={muteReactions} onChange={onMuteReactions} />
         <AccessControls view={view} request={request} onNotice={setNotice} />
       </section>
 
@@ -449,48 +649,112 @@ function Lobby({
         ) : null}
         {host ? (
           <>
-            <Segmented
-              label="Mode"
-              value={settings.mode}
-              onChange={(mode) => change({ ...settings, mode })}
-              options={[
-                { value: "race", label: "Single race" },
-                {
-                  value: "grandPrix",
-                  label: "Grand Prix",
-                  note: "A cup of races, points",
-                },
-              ]}
-            />
-            {settings.mode === "grandPrix" ? (
-              <CupPicker
-                value={settings.cupId}
-                onChange={(cupId) => change({ ...settings, cupId })}
-              />
+            {cupLocked ? (
+              <div className="grid justify-items-start gap-2">
+                <p className="text-muted">
+                  Cup rules stay fixed until the last race. Friends who join can score
+                  from their first round.
+                </p>
+                {confirmEnd ? (
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="group"
+                    aria-label="End this cup?"
+                  >
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setConfirmEnd(false)}
+                    >
+                      Keep cup
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={!connected || endingCup || starting}
+                      onClick={async () => {
+                        setEndingCup(true);
+                        const ack = await request({ type: "end-cup" });
+                        setEndingCup(false);
+                        if (ack.ok) setConfirmEnd(false);
+                        setNotice(
+                          ack.ok
+                            ? "Cup ended. You can change the setup."
+                            : (ack.message ?? "Could not end the cup."),
+                        );
+                      }}
+                    >
+                      End cup
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={starting}
+                    onClick={() => setConfirmEnd(true)}
+                  >
+                    End cup…
+                  </Button>
+                )}
+              </div>
             ) : (
-              <TrackPicker
-                value={settings.trackId}
-                onChange={(trackId) => change({ ...settings, trackId })}
-              />
+              <fieldset
+                className="grid min-w-0 gap-5"
+                disabled={starting || !connected}
+              >
+                <Segmented
+                  label="Mode"
+                  value={settings.mode}
+                  onChange={(mode) => change({ ...settings, mode })}
+                  options={[
+                    { value: "race", label: "Single race" },
+                    {
+                      value: "grandPrix",
+                      label: "Grand Prix",
+                      note: "A cup of races, points",
+                    },
+                  ]}
+                />
+                {settings.mode === "grandPrix" ? (
+                  <CupPicker
+                    value={settings.cupId}
+                    onChange={(cupId) => change({ ...settings, cupId })}
+                  />
+                ) : (
+                  <TrackPicker
+                    value={settings.trackId}
+                    onChange={(trackId) => change({ ...settings, trackId })}
+                  />
+                )}
+                <RaceOptions
+                  value={settings}
+                  onChange={(rules) => change({ ...settings, ...rules })}
+                />
+              </fieldset>
             )}
-            <RaceOptions
-              value={settings}
-              onChange={(rules) => change({ ...settings, ...rules })}
-            />
+            {waiting.length ? (
+              <p className="text-muted">
+                Still getting ready: {waiting.map((player) => player.name).join(", ")}
+              </p>
+            ) : null}
             <Button
               className="justify-self-start px-10"
-              disabled={starting || waiting > 0}
+              disabled={starting || !connected || endingCup || waiting.length > 0}
               onClick={async () => {
                 setStarting(true);
-                const ack = await request({ type: "start" });
+                await prepareRace();
+                const ack = await request({
+                  type: "start",
+                  setupVersion: view.setupVersion,
+                });
                 setStarting(false);
                 if (!ack.ok) setNotice(ack.message ?? "Could not start the race.");
               }}
             >
               {starting
-                ? "Starting…"
-                : waiting > 0
-                  ? `Waiting for ${waiting} ${waiting === 1 ? "racer" : "racers"} to get ready`
+                ? "Preparing race…"
+                : waiting.length > 0
+                  ? `Waiting for ${waiting.length} ${waiting.length === 1 ? "racer" : "racers"} to get ready`
                   : gpNextTrack && (view.grandPrix?.round ?? 0) > 0
                     ? `Next race: ${kartTrackName(gpNextTrack)}`
                     : settings.mode === "grandPrix"
@@ -516,6 +780,11 @@ function Lobby({
                 ? "You’re ready. Waiting for the host to start…"
                 : "Tap “I’m ready” when you are, then the host starts."}
             </span>
+            {cupLocked ? (
+              <span className="mt-2 block text-muted">
+                New racers score from the first round they enter.
+              </span>
+            ) : null}
           </p>
         )}
         <p role="status" className="text-accent">

@@ -70,9 +70,18 @@ export const grandPrixRowSchema = z
     /** Points from each race so far, in race order; null if they missed that race. */
     races: z.array(z.number().int().nonnegative().nullable()).max(8),
     place: z.number().int().positive(),
+    /** Older server views only reported points. */
+    finishes: z.number().int().nonnegative().max(8).optional(),
   })
   .strict();
 export type GrandPrixRow = z.infer<typeof grandPrixRowSchema>;
+
+/** A cup celebration requires at least one completed race. */
+export function grandPrixCanCelebrate(
+  row: Pick<GrandPrixRow, "finishes" | "points"> | undefined,
+): boolean {
+  return Boolean(row && (row.finishes ?? Number(row.points > 0)) > 0);
+}
 
 /**
  * The running Grand Prix table. Ties are split by most wins, then most second
@@ -131,6 +140,7 @@ export function grandPrixTable(
       points: row.points,
       races: row.races,
       place,
+      finishes: row.places.length,
     };
   });
 }

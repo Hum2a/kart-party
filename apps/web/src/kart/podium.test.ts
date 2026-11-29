@@ -42,13 +42,20 @@ describe("podium", () => {
     expect(podiumLabel([])).toBe("Podium: nobody finished");
   });
 
-  it("takes a finished Grand Prix's podium from the points table", () => {
+  it("takes shared ranks from a finished cup and excludes racers with no finishes", () => {
     expect(
       podiumFromTable([
-        { playerId: "x", name: "X" },
-        { playerId: "y", name: "Y" },
-      ]).map((p) => p.place),
-    ).toEqual([1, 2]);
+        { playerId: "x", name: "X", place: 1, points: 10, finishes: 2 },
+        { playerId: "y", name: "Y", place: 1, points: 10, finishes: 2 },
+        { playerId: "z", name: "Z", place: 3, points: 0, finishes: 0 },
+      ]).map((p) => [p.name, p.place]),
+    ).toEqual([
+      ["X", 1],
+      ["Y", 1],
+    ]);
+    expect(
+      podiumFromTable([{ playerId: "a", name: "A", place: 1, points: 0, finishes: 0 }]),
+    ).toEqual([]);
   });
 
   it("stands the winner highest, in the middle", () => {

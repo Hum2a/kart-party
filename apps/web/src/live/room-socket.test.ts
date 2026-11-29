@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openRoomSocket, reconnectDelay, type RoomEvent } from "./room-socket";
 import { saveToken } from "./identity";
-import { serverOffset, resetServerClock } from "./server-clock";
+import { clientClock, serverOffset, resetServerClock } from "./server-clock";
+import {
+  RaceSession,
+  defaultRoomSettings,
+  roomProtocolVersion,
+} from "@kart-party/game";
 
 class FakeSocket extends EventTarget {
   static OPEN = 1;
@@ -38,6 +43,7 @@ class FakeSocket extends EventTarget {
 const options = {
   url: "ws://test/api/rooms/ABCD/ws",
   WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+  fetcher: (async () => new Response(null, { status: 200 })) as typeof fetch,
 };
 
 beforeEach(() => {
@@ -66,6 +72,7 @@ it("says hello with the saved token and driver, then stores the new token", () =
   );
   const ws = FakeSocket.instances[0]!;
   ws.open();
+  expect(new URL(ws.url).searchParams.get("version")).toBe(String(roomProtocolVersion));
   expect(ws.sent[0]).toEqual({
     type: "hello",
     name: "Ada",
@@ -131,7 +138,7 @@ it("measures the server clock from pongs and drops controls when backed up", () 
   const socket = openRoomSocket("ABCD", { name: "Ada" }, () => {}, options);
   const ws = FakeSocket.instances[0]!;
   ws.open();
-  const now = Date.now();
+  const now = clientClock();
   ws.receive({ type: "pong", t: now, serverNow: now + 5_000 });
   expect(serverOffset()).toBeCloseTo(5_000, -1);
   const before = ws.sent.length;
@@ -205,4 +212,106 @@ it("does not retry a locked room, even if only the close code arrives", () => {
   vi.advanceTimersByTime(20_000);
   expect(FakeSocket.instances).toHaveLength(1);
   expect(events.at(-1)).toMatchObject({ kind: "status", status: "locked" });
+});
+
+it("checks a missing invite after an opaque socket failure and stops retrying", async () => {
+  const events: RoomEvent[] = [];
+  const fetcher = vi.fn(async () => new Response(null, { status: 404 }));
+  openRoomSocket("ABCD", { name: "Ada" }, (event) => events.push(event), {
+    ...options,
+    fetcher: fetcher as typeof fetch,
+  });
+  FakeSocket.instances[0]!.drop();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(fetcher).toHaveBeenCalledWith(
+    "/api/rooms/ABCD",
+    expect.objectContaining({ cache: "no-store" }),
+  );
+  expect(events.at(-1)).toMatchObject({ kind: "status", status: "closed" });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(FakeSocket.instances).toHaveLength(1);
+});
+
+it("retains the token when the same seat has resumed on another connection", () => {
+  const token = "a".repeat(40);
+  saveToken("ABCD", token);
+  const events: RoomEvent[] = [];
+  openRoomSocket("ABCD", { name: "Ada" }, (event) => events.push(event), options);
+  FakeSocket.instances[0]!.open();
+  FakeSocket.instances[0]!.drop(4006);
+  vi.advanceTimersByTime(20_000);
+  expect(FakeSocket.instances).toHaveLength(1);
+  expect(events.at(-1)).toMatchObject({ kind: "status", status: "replaced" });
+  expect(sessionStorage.getItem("kart-party:token:ABCD")).toBe(token);
+});
+
+it("asks the player to reload when the room uses a different protocol", () => {
+  const token = "a".repeat(40);
+  saveToken("ABCD", token);
+  const events: RoomEvent[] = [];
+  openRoomSocket("ABCD", { name: "Ada" }, (event) => events.push(event), options);
+  const ws = FakeSocket.instances[0]!;
+  ws.open();
+  ws.receive({
+    type: "welcome",
+    playerId: "p-aaaaaaaaaa",
+    token,
+    protocolVersion: roomProtocolVersion + 1,
+  });
+  expect(events.at(-1)).toMatchObject({
+    kind: "status",
+    status: "incompatible",
+    message: expect.stringContaining("Reload"),
+  });
+  expect(ws.closed).toBeDefined();
+  expect(sessionStorage.getItem("kart-party:token:ABCD")).toBe(token);
+});
+
+it("publishes race samples only for the active race and in elapsed-time order", () => {
+  const events: RoomEvent[] = [];
+  const playerId = "p-aaaaaaaaaa";
+  const raceId = "current-race";
+  const race = RaceSession.create({
+    raceId,
+    players: [{ playerId, name: "Ada" }],
+    trackId: "party-ring-v1",
+    laps: 1,
+    cpu: 0,
+    items: "off",
+  });
+  const socket = openRoomSocket(
+    "ABCD",
+    { name: "Ada" },
+    (event) => events.push(event),
+    options,
+  );
+  const ws = FakeSocket.instances[0]!;
+  ws.open();
+  ws.receive({ type: "welcome", playerId, token: "a".repeat(40) });
+  ws.receive({
+    type: "room",
+    serverNow: 100,
+    room: {
+      code: "ABCD",
+      phase: "racing",
+      players: [],
+      settings: defaultRoomSettings,
+      hostId: playerId,
+      selfId: playerId,
+      locked: false,
+      listed: false,
+      raceId,
+    },
+  });
+  const early = race.view(playerId);
+  race.tick(100);
+  const current = race.view(playerId);
+  ws.receive({ type: "race", serverNow: 100, race: { ...early, raceId: "old-race" } });
+  ws.receive({ type: "race", serverNow: 100, race: current });
+  ws.receive({ type: "race", serverNow: 100, race: early });
+  expect(events.filter((event) => event.kind === "race")).toEqual([
+    { kind: "race", race: current },
+  ]);
+  socket.close();
 });

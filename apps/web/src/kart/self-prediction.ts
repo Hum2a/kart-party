@@ -124,6 +124,8 @@ function createLegacyPrediction() {
   let inputs: Sample[] = [];
   let raceId: string | undefined;
   let lastElapsed = -1;
+  let lastRevision = -1;
+  let recovery = -1;
   let env: Environment | undefined;
   let environmentKey = "";
   let body: DrivingBody | undefined;
@@ -167,6 +169,8 @@ function createLegacyPrediction() {
   function reset() {
     body = undefined;
     lastElapsed = -1;
+    lastRevision = -1;
+    recovery = -1;
     error = { x: 0, z: 0, heading: 0 };
   }
 
@@ -225,9 +229,16 @@ function createLegacyPrediction() {
         env = environment(race);
         environmentKey = nextEnvironmentKey;
       }
-      if (race.elapsedMs === lastElapsed) return;
-      const shown = body ? advance(body, bodyAt, predictionTime(now)) : undefined;
+      const seed = race.rollback;
+      if (race.elapsedMs === lastElapsed && (seed?.revision ?? -1) === lastRevision)
+        return;
+      const recovered = recovery !== -1 && seed?.recovery !== recovery;
+      if (recovered) inputs = [];
+      const shown =
+        body && !recovered ? advance(body, bodyAt, predictionTime(now)) : undefined;
       lastElapsed = race.elapsedMs;
+      lastRevision = seed?.revision ?? -1;
+      recovery = seed?.recovery ?? -1;
       frameAt = now;
       const rtt = Math.max(0, Math.min(maxSpanMs, roundTripMs));
       base = { elapsed: race.elapsedMs, at: now - rtt };
@@ -235,7 +246,7 @@ function createLegacyPrediction() {
         race.powers?.effects.find((effect) => effect.playerId === self.playerId)
           ?.slowedMs ?? 0;
       slowedUntil = race.elapsedMs + slowedMs;
-      const replayed = advance(bodyFrom(self, race), base.at, now);
+      const replayed = advance(seed?.body ?? bodyFrom(self, race), base.at, now);
       if (shown) {
         const drawn = {
           x: shown.x + error.x,

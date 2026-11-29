@@ -14,9 +14,10 @@ import {
 import { kartCpuLevels } from "./kart/kart-cpu.ts";
 import { raceItemModes } from "./session.ts";
 import { kartSpeedClasses } from "./kart/kart-driving.ts";
-import { grandPrixRowSchema, kartCupIdSchema } from "./grand-prix.ts";
+import { grandPrixRowSchema, kartCupIdSchema, kartCups } from "./grand-prix.ts";
 import { kartTrackIdSchema } from "./kart/kart-tracks.ts";
 import { kartTrackId } from "./kart/kart-race-schema.ts";
+import { kartDnfReasonSchema } from "./kart/kart-recap.ts";
 
 /** Humans in one online room. CPU racers fill the grid on top of this. */
 export const maxRoomPlayers = 8;
@@ -86,6 +87,8 @@ export const publicRoomSchema = z
   .object({
     code: roomCodeSchema,
     players: z.number().int().min(0).max(maxRoomPlayers),
+    /** Places available to new arrivals, excluding seats held for reconnect. */
+    openSeats: z.number().int().min(1).max(maxRoomPlayers).optional(),
     phase: z.enum(["lobby", "countdown", "racing", "results"]),
     mode: z.enum(["race", "grandPrix"]),
     trackId: kartTrackIdSchema,
@@ -113,6 +116,8 @@ export const roomPlayerSchema = z
     connected: z.boolean(),
     /** Ticked "ready" for the next race. The host's own start counts as ready. */
     ready: z.boolean(),
+    /** A disconnected seat is held until this server timestamp. */
+    reservedUntil: z.number().int().nonnegative().optional(),
     wins: z.number().int().nonnegative(),
   })
   .strict();
@@ -125,6 +130,8 @@ export const raceResultSchema = z
     place: z.number().int().positive(),
     timeMs: z.number().int().nonnegative().nullable(),
     cpu: z.boolean(),
+    dnfReason: kartDnfReasonSchema.optional(),
+    lapsMs: z.array(z.number().int().nonnegative()).max(3).optional(),
   })
   .strict();
 export type RaceResult = z.infer<typeof raceResultSchema>;
@@ -141,6 +148,8 @@ export const roomViewSchema = z
     locked: z.boolean(),
     /** Shown on the public quick-play list while unlocked and not full. */
     listed: z.boolean(),
+    /** Increments whenever a ready vote can no longer apply. */
+    setupVersion: z.number().int().nonnegative().optional(),
     /** Server clock time when GO happens; present during the countdown and race. */
     goAt: z.number().int().nonnegative().optional(),
     raceId: z.string().min(1).max(80).optional(),
@@ -151,7 +160,11 @@ export const roomViewSchema = z
         /** Races finished so far. */
         round: z.number().int().nonnegative(),
         total: z.number().int().positive(),
-        table: z.array(grandPrixRowSchema).max(maxRoomPlayers + 8),
+        table: z
+          .array(grandPrixRowSchema)
+          .max(
+            maxRoomPlayers * Math.max(...kartCups.map((cup) => cup.tracks.length)) + 8,
+          ),
       })
       .strict()
       .optional(),
@@ -164,6 +177,7 @@ export const roomViewSchema = z
 export type RoomView = z.infer<typeof roomViewSchema>;
 
 const requestId = z.string().min(1).max(40);
+const setupVersion = z.number().int().nonnegative().optional();
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
   z
@@ -186,8 +200,10 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
       paint: kartPaintSchema.optional(),
     })
     .strict(),
-  z.object({ type: z.literal("start"), requestId }).strict(),
-  z.object({ type: z.literal("ready"), requestId, ready: z.boolean() }).strict(),
+  z.object({ type: z.literal("start"), requestId, setupVersion }).strict(),
+  z
+    .object({ type: z.literal("ready"), requestId, ready: z.boolean(), setupVersion })
+    .strict(),
   z
     .object({
       type: z.literal("access"),
@@ -200,6 +216,10 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("host"), requestId, playerId: playerIdSchema }).strict(),
   z.object({ type: z.literal("emote"), emote: kartEmoteSchema }).strict(),
   z.object({ type: z.literal("lobby"), requestId }).strict(),
+  z.object({ type: z.literal("end-cup"), requestId }).strict(),
+  z
+    .object({ type: z.literal("retire"), requestId, raceId: z.string().min(1).max(80) })
+    .strict(),
   z
     .object({
       type: z.literal("input"),
@@ -221,12 +241,15 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
+export const roomProtocolVersion = 1;
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("welcome"),
       playerId: playerIdSchema,
       token: playerTokenSchema,
+      protocolVersion: z.number().int().positive().optional(),
     })
     .strict(),
   z

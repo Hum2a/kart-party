@@ -48,7 +48,12 @@ import {
 import { selectKartTarget } from "./kart-targeting.ts";
 import { type KartHandling } from "./kart-handling.ts";
 import { advanceKartLap } from "./kart-laps.ts";
-import { kartRaceRecap, type KartEndReason } from "./kart-recap.ts";
+import {
+  kartRaceRecap,
+  type KartDnfReason,
+  type KartEndReason,
+  type KartRetirement,
+} from "./kart-recap.ts";
 import {
   kartFinishPresentation,
   kartContactPresentation,
@@ -135,6 +140,7 @@ type Driver = Omit<
   /** The last pose report adopted from this kart's phone (phone-timed races). */
   reported?: { x: number; z: number; at: number };
   lastImpact?: KartContactEvent;
+  disconnected?: boolean;
   lap?: { crossingsMs: (number | null)[]; recoveries: number };
   /** Multi-lap races: laps already completed, and the race time each ended. */
   lapsDone?: number;
@@ -532,6 +538,16 @@ const decidingDrivers = (race: KartRace) => {
   const guests = race.drivers.filter((d) => !d.cpu);
   return guests.length ? guests : race.drivers;
 };
+
+function stopDriver(driver: Driver, reason: KartDnfReason) {
+  driver.status = "DNF";
+  driver.dnfReason = reason;
+  driver.speed = 0;
+  driver.input = { ...kartNeutral };
+  driver.driftMs = driver.boostMs = 0;
+  driver.wasDrifting = false;
+}
+
 function settleRace(race: KartRace, force = false): KartRace {
   if (
     force ||
@@ -541,19 +557,26 @@ function settleRace(race: KartRace, force = false): KartRace {
     race.ended = true;
     if (race.itemsWorld) race.itemsWorld = clearKartProjectiles(race.itemsWorld);
     if (race.itemRules?.version === 2) race.oils = [];
-    if (race.recapVersion === 1)
-      race.endReason ??=
-        race.elapsedMs >= (race.timeLimitMs ?? kartLimitMs)
-          ? "time-limit"
-          : force
-            ? "host-ended"
-            : decidingDrivers(race).every((driver) => driver.status === "FINISHED")
-              ? "all-finished"
-              : "race-ended";
+    const reason =
+      race.endReason ??
+      (race.elapsedMs >= (race.timeLimitMs ?? kartLimitMs)
+        ? "time-limit"
+        : force
+          ? "host-ended"
+          : decidingDrivers(race).every((driver) => driver.status === "FINISHED")
+            ? "all-finished"
+            : "race-ended");
+    if (race.recapVersion === 1) race.endReason = reason;
     for (const d of race.drivers) {
       if (d.status === "RACING") {
-        d.status = "DNF";
-        d.speed = 0;
+        stopDriver(
+          d,
+          d.disconnected
+            ? "disconnected"
+            : reason === "all-finished"
+              ? "race-ended"
+              : reason,
+        );
       }
       d.driftMs = d.boostMs = 0;
       d.wasDrifting = false;
@@ -824,8 +847,9 @@ export function reduceKart(
     | { type: "tick"; elapsedMs: number }
     | { type: "release" }
     | { type: "recover"; playerId: string }
+    | { type: "retire"; playerId: string; reason: KartRetirement }
     | { type: "use-power"; playerId: string }
-    | { type: "end" }
+    | { type: "end"; reason?: KartEndReason }
     | { type: "items-spawning"; enabled: boolean }
     | { type: "clear-items" },
 ): KartRace {
@@ -860,7 +884,16 @@ export function reduceKart(
     return settleRace(next);
   }
   const next = copyRace(race);
-  if (event.type === "end") return settleRace(next, true);
+  if (event.type === "retire") {
+    const driver = next.drivers.find((row) => row.playerId === event.playerId);
+    if (!driver || driver.cpu || driver.status !== "RACING") return race;
+    stopDriver(driver, event.reason);
+    return settleRace(next);
+  }
+  if (event.type === "end") {
+    if (next.recapVersion === 1 && event.reason) next.endReason = event.reason;
+    return settleRace(next, true);
+  }
   if (event.type === "items-spawning" || event.type === "clear-items") {
     next.itemsWorld ??= { ...createKartProjectiles(), elapsedMs: race.elapsedMs };
     if (event.type === "items-spawning") {
@@ -1318,7 +1351,7 @@ function progressLap(
     // The finish time is the whole race.
     d.lapTimeMs = elapsed;
     d.speed = 0;
-    if (laps > 1) d.lapTimes = [...(d.lapTimes ?? []), elapsed];
+    d.lapTimes = [...(d.lapTimes ?? []), elapsed];
   }
 }
 
@@ -1427,9 +1460,10 @@ export function projectKartRace(
     elapsedMs: race.elapsedMs,
     ended: race.ended,
     selfPlayerId,
-    // In a device-timed race this racer's phone drives from the room's exact
-    // body and lap state, and times its own finish from it.
-    ...(race.timingMode === "device-v1" && selfDriver
+    // An exact per-seat anchor lets the client predict the driver's drawing.
+    // Only older device-timed races also use this seed to report a finish.
+    ...((race.timingMode === "device-v1" || race.checkpointRevision !== undefined) &&
+    selfDriver
       ? {
           rollback: {
             revision: race.checkpointRevision ?? 0,
@@ -1495,6 +1529,7 @@ export function projectKartRace(
         progress,
         checkpoint,
         status,
+        dnfReason,
         lapTimeMs,
         driftMs,
         boostMs,
@@ -1528,6 +1563,7 @@ export function projectKartRace(
         progress,
         checkpoint,
         status,
+        ...(dnfReason ? { dnfReason } : {}),
         lapTimeMs,
         ...(race.laps && race.laps > 1
           ? {

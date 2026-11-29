@@ -7,6 +7,7 @@ import { liveKartVfxPreset } from "./live-vfx";
 import { liveKartLookPreset } from "./live-look";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { ordinal } from "./race-callouts";
+import { AppRecovery } from "../ui/AppRecovery";
 import "./kart.css";
 const KartCanvas = lazy(() => import("./KartCanvas"));
 
@@ -74,24 +75,26 @@ export function KartSpectatorView({
           <KartMap race={race} />
         </div>
         {!map ? (
-          <Suspense
-            fallback={<p className="kart-driver-loading">Preparing the 3D view…</p>}
-          >
-            <KartCanvas
-              // The camera type changes between following and the overview.
-              key={`${race.raceId}-${followed ? "follow" : "overview"}`}
-              race={race}
-              mobile={coarsePointer()}
-              reducedMotion={reduced}
-              spectator
-              followPlayerId={followed?.playerId}
-              vfxPreset={liveKartVfxPreset(race.effectsEnabled)}
-              lookPreset={liveKartLookPreset(race.look)}
-              graphicsTier={graphics.tier}
-              sharp={graphics.mode === "high"}
-              onFrameHealth={graphics.onHealth}
-            />
-          </Suspense>
+          <AppRecovery onError={() => setMap(true)}>
+            <Suspense
+              fallback={<p className="kart-driver-loading">Preparing the 3D view…</p>}
+            >
+              <KartCanvas
+                // The camera type changes between following and the overview.
+                key={`${race.raceId}-${followed ? "follow" : "overview"}`}
+                race={race}
+                mobile={coarsePointer()}
+                reducedMotion={reduced}
+                spectator
+                followPlayerId={followed?.playerId}
+                vfxPreset={liveKartVfxPreset(race.effectsEnabled)}
+                lookPreset={liveKartLookPreset(race.look)}
+                graphicsTier={graphics.tier}
+                sharp={graphics.mode === "high"}
+                onFrameHealth={graphics.onHealth}
+              />
+            </Suspense>
+          </AppRecovery>
         ) : null}
         <AnimatePresence mode="wait" initial={false}>
           <motion.p

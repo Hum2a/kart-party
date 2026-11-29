@@ -33,6 +33,9 @@ export type PracticeSetup = {
   items: RoomSettings["items"];
   speedClass: RoomSettings["speedClass"];
   paint: KartPaint;
+  mode?: "race" | "grandPrix" | "timeTrial";
+  showGhost?: boolean;
+  useLegacyGhost?: boolean;
   /** False for a lesson: no best times, no ghost to race or save. */
   record?: boolean;
 };
@@ -44,6 +47,7 @@ export type PracticeOutcome = {
   lapImproved: boolean;
   /** A time trial that beat the stored best saves a new ghost. */
   ghostSaved: boolean;
+  ghostSaveFailed?: boolean;
 };
 
 /** The split shown when a lap ends in a time trial with a ghost. */
@@ -63,8 +67,12 @@ function withGhost(view: KartRaceView, ghost: KartGhost | undefined): KartRaceVi
  * racers) records a ghost and races against the best one saved.
  */
 export function useLocalRace(setup: PracticeSetup, run: number) {
-  const { name, trackId, laps, cpu, cpuLevel, items, speedClass } = setup;
+  const { name, trackId, laps, speedClass } = setup;
   const keepRecords = setup.record !== false;
+  const timeTrial = setup.mode === "timeTrial" && keepRecords;
+  const cpu = timeTrial ? 0 : setup.cpu;
+  const cpuLevel = timeTrial ? "normal" : setup.cpuLevel;
+  const items = timeTrial ? "off" : setup.items;
   // Keyed on values, not object identity, so a new but equal setup is the same race.
   const session = useMemo(
     () =>
@@ -80,12 +88,20 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
       }),
     [name, trackId, laps, cpu, cpuLevel, items, speedClass, run],
   );
-  const timeTrial = cpu === 0 && keepRecords;
   const ghost = useMemo(
-    () => (timeTrial ? readGhost({ trackId, laps, speedClass }) : undefined),
+    () =>
+      timeTrial
+        ? readGhost({
+            trackId,
+            laps,
+            speedClass,
+            mode: setup.useLegacyGhost ? undefined : setup.mode,
+          })
+        : undefined,
     // A new session reloads the ghost, so beating it replaces what you race next.
-    [session],
+    [session, timeTrial, setup.mode, setup.useLegacyGhost],
   );
+  const visibleGhost = setup.showGhost === false ? undefined : ghost;
   const recorder = useMemo(() => createGhostRecorder(), [session]);
   const goAt = useRef(0);
   const pausedAt = useRef<number | null>(null);
@@ -94,15 +110,18 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
   const [paused, setPaused] = useState(false);
   const [goTime, setGoTime] = useState(0);
   const [race, setRace] = useState<KartRaceView>(() =>
-    withGhost(session.view(practicePlayerId), ghost),
+    withGhost(session.view(practicePlayerId), visibleGhost),
   );
   const [outcome, setOutcome] = useState<PracticeOutcome | undefined>();
   const [split, setSplit] = useState<LapSplit | undefined>();
 
-  const elapsed = useCallback(() => Date.now() - goAt.current, []);
+  const elapsed = useCallback(
+    () => (pausedAt.current ?? performance.now()) - goAt.current,
+    [],
+  );
 
   const publish = useCallback(() => {
-    const view = withGhost(session.view(practicePlayerId), ghost);
+    const view = withGhost(session.view(practicePlayerId), visibleGhost);
     setRace(view);
     const self = view.participants.find((d) => d.playerId === practicePlayerId);
     const lapsMs = self?.lapsMs ?? (self?.lapTimeMs != null ? [self.lapTimeMs] : []);
@@ -111,22 +130,29 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
       const gapMs = ghostSplit(ghost, lapsMs.length, lapsMs.at(-1)!);
       if (gapMs !== undefined) setSplit({ lap: lapsMs.length, gapMs });
     }
-  }, [session, ghost]);
+  }, [session, ghost, visibleGhost]);
 
   const settle = useCallback(
     (lapsMs: readonly number[] = []) => {
       setPhase("done");
       const results = raceResults(session.race);
       const mine = results.find((row) => row.playerId === practicePlayerId);
-      const key = { trackId, laps, speedClass };
+      const key = { trackId, laps, speedClass, mode: setup.mode, cpu, cpuLevel, items };
       const record =
         keepRecords && mine?.timeMs != null
           ? recordBest(key, mine.timeMs, Date.now(), undefined, lapsMs)
           : undefined;
       let ghostSaved = false;
-      if (timeTrial && mine?.timeMs != null && record?.improved) {
+      let ghostSaveFailed = false;
+      const bestGhost = timeTrial ? readGhost(key) : undefined;
+      if (
+        timeTrial &&
+        mine?.timeMs != null &&
+        record?.best.timeMs === mine.timeMs &&
+        (!bestGhost || mine.timeMs < bestGhost.timeMs)
+      ) {
         try {
-          saveGhost(
+          ghostSaved = saveGhost(
             recorder.finish(
               {
                 trackId,
@@ -138,9 +164,10 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
               Date.now(),
             ),
           );
-          ghostSaved = true;
+          ghostSaveFailed = !ghostSaved;
         } catch {
           // A run too long to replay keeps its time but saves no ghost.
+          ghostSaveFailed = true;
         }
       }
       setOutcome({
@@ -149,14 +176,27 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
         improved: Boolean(record?.improved),
         lapImproved: Boolean(record?.lapImproved),
         ghostSaved,
+        ghostSaveFailed,
       });
     },
-    [session, trackId, laps, speedClass, timeTrial, recorder, keepRecords],
+    [
+      session,
+      trackId,
+      laps,
+      speedClass,
+      setup.mode,
+      cpu,
+      cpuLevel,
+      items,
+      timeTrial,
+      recorder,
+      keepRecords,
+    ],
   );
 
   // A fresh run starts with a three-second countdown on the grid.
   useEffect(() => {
-    const now = Date.now();
+    const now = performance.now();
     goAt.current = now + countdownMs;
     pausedAt.current = null;
     lapsSeen.current = 0;
@@ -166,17 +206,22 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
     setPaused(false);
     setOutcome(undefined);
     setSplit(undefined);
-    setRace(withGhost(session.view(practicePlayerId), ghost));
-    const start = setTimeout(() => setPhase("racing"), countdownMs);
+    setRace(withGhost(session.view(practicePlayerId), visibleGhost));
+  }, [session, visibleGhost, recorder]);
+
+  useEffect(() => {
+    if (phase !== "grid" || paused || goTime === 0) return;
+    const start = setTimeout(() => setPhase("racing"), Math.max(0, -elapsed()));
     return () => clearTimeout(start);
-  }, [session, ghost, recorder]);
+  }, [phase, paused, goTime, elapsed]);
 
   useEffect(() => {
     if (phase !== "racing" || paused) return;
     const timer = setInterval(() => {
       const next = session.tick(elapsed());
       const self = next.drivers.find((d) => d.playerId === practicePlayerId);
-      if (self && self.status === "RACING") recorder.sample(next.elapsedMs, self);
+      if (timeTrial && self && self.status !== "DNF")
+        recorder.sample(self.lapTimeMs ?? next.elapsedMs, self);
       publish();
       if (next.ended) {
         clearInterval(timer);
@@ -184,25 +229,33 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
       }
     }, kartTickMs);
     return () => clearInterval(timer);
-  }, [phase, paused, session, elapsed, settle, publish, recorder]);
+  }, [phase, paused, session, elapsed, settle, publish, recorder, timeTrial]);
 
   const pause = useCallback(
     (value: boolean) => {
       if (phase === "done") return;
-      if (value && pausedAt.current === null) pausedAt.current = Date.now();
+      if (value && pausedAt.current === null) {
+        pausedAt.current = performance.now();
+        session.forget(practicePlayerId);
+      }
       if (!value && pausedAt.current !== null) {
         // The race clock does not run while paused.
-        goAt.current += Date.now() - pausedAt.current;
+        goAt.current += performance.now() - pausedAt.current;
         pausedAt.current = null;
         setGoTime(goAt.current);
       }
       setPaused(value);
     },
-    [phase],
+    [phase, session],
   );
 
   const stage = useMemo<RaceStage>(
-    () => ({ phase, goAt: goTime, now: () => Date.now(), paused }),
+    () => ({
+      phase,
+      goAt: goTime,
+      now: () => pausedAt.current ?? performance.now(),
+      paused,
+    }),
     [phase, goTime, paused],
   );
 
@@ -232,19 +285,23 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
     ),
     useItem: useCallback(
       (raceId: string) => {
+        if (phase !== "racing" || pausedAt.current !== null)
+          return { ok: false, message: "Items work only while you are racing." };
         const result = session.useItem(practicePlayerId, raceId, elapsed());
         publish();
         return result;
       },
-      [session, elapsed, publish],
+      [session, elapsed, phase, publish],
     ),
     recover: useCallback(
       (raceId: string) => {
+        if (phase !== "racing" || pausedAt.current !== null)
+          return { ok: false, message: "Recovery works only while you are racing." };
         const result = session.recover(practicePlayerId, raceId, elapsed());
         publish();
         return result;
       },
-      [session, elapsed, publish],
+      [session, elapsed, phase, publish],
     ),
   };
 }

@@ -23,10 +23,13 @@
     "test:game": "npm run test -w @kart-party/game",
     "test:web": "npm run test -w @kart-party/web",
     "test:worker": "npm run test -w @kart-party/worker",
+    "test:e2e": "playwright test",
+    "check:assets": "node scripts/check-web-assets.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "prettier": "3.9.8"
   },
   "allowScripts": {

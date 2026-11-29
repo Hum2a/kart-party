@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { nicknameSchema, roomCodeSchema } from "@kart-party/game";
 import { Button, LinkButton, TextField } from "../ui/primitives";
 import { saveName, savedName } from "../live/identity";
-import { createRoom, roomExists } from "../api/rooms";
+import { createRoom, lookupRoom } from "../api/rooms";
 import { useMusic } from "../audio/use-music";
 import { SoundButton } from "../audio/SoundSettings";
 import { QuickPlay } from "./QuickPlay";
@@ -17,7 +17,7 @@ export function PlayPage() {
   const [code, setCode] = useState("");
   const [nameError, setNameError] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [busy, setBusy] = useState<"create" | "join" | null>(null);
+  const [busy, setBusy] = useState<"create" | "create-listed" | "join" | null>(null);
   const online = useOnline();
 
   const checkName = () => {
@@ -28,6 +28,16 @@ export function PlayPage() {
     }
     saveName(parsed.data);
     return parsed.data;
+  };
+
+  const create = async (listed: boolean) => {
+    if (busy || !online || !checkName()) return;
+    setNameError("");
+    setBusy(listed ? "create-listed" : "create");
+    const created = await createRoom(fetch, listed);
+    setBusy(null);
+    if (created.ok) navigate(`/r/${created.code}`);
+    else setNameError(created.message);
   };
 
   return (
@@ -79,17 +89,7 @@ export function PlayPage() {
           }}
           error={nameError}
         />
-        <Button
-          disabled={busy !== null}
-          onClick={async () => {
-            if (!checkName()) return;
-            setBusy("create");
-            const created = await createRoom();
-            setBusy(null);
-            if (created.ok) navigate(`/r/${created.code}`);
-            else setNameError(created.message);
-          }}
-        >
+        <Button disabled={busy !== null || !online} onClick={() => void create(false)}>
           {busy === "create" ? "Creating…" : "Create a room"}
         </Button>
       </div>
@@ -97,17 +97,24 @@ export function PlayPage() {
         className="panel grid gap-4 p-5"
         onSubmit={async (event) => {
           event.preventDefault();
+          if (busy || !online) return;
           if (!checkName()) return;
           const parsed = roomCodeSchema.safeParse(code);
           if (!parsed.success) {
             setCodeError("A room code is four letters.");
             return;
           }
+          setCodeError("");
           setBusy("join");
-          const exists = await roomExists(parsed.data);
+          const lookup = await lookupRoom(parsed.data);
           setBusy(null);
-          if (exists) navigate(`/r/${parsed.data}`);
-          else setCodeError("No room has that code. Check it with the host.");
+          if (lookup === "found") navigate(`/r/${parsed.data}`);
+          else
+            setCodeError(
+              lookup === "missing"
+                ? "No room has that code. Check it with the host."
+                : "Could not check that room. Check your connection and try again.",
+            );
         }}
       >
         <TextField
@@ -125,14 +132,17 @@ export function PlayPage() {
           }}
           error={codeError}
         />
-        <Button type="submit" variant="secondary" disabled={busy !== null}>
+        <Button type="submit" variant="secondary" disabled={busy !== null || !online}>
           {busy === "join" ? "Checking…" : "Join room"}
         </Button>
       </form>
       <QuickPlay
         onJoin={(room) => {
-          if (checkName()) navigate(`/r/${room}`);
+          if (!busy && online && checkName()) navigate(`/r/${room}`);
         }}
+        onCreate={() => void create(true)}
+        creating={busy === "create-listed"}
+        disabled={busy !== null || !online}
       />
     </main>
   );

@@ -1,4 +1,8 @@
-import type { RaceResult } from "@kart-party/game";
+import {
+  grandPrixCanCelebrate,
+  type GrandPrixRow,
+  type RaceResult,
+} from "@kart-party/game";
 
 export type PodiumPlace = { playerId: string; name: string; place: 1 | 2 | 3 };
 
@@ -6,26 +10,30 @@ export type PodiumPlace = { playerId: string; name: string; place: 1 | 2 | 3 };
 export function podiumPlaces(
   results: readonly Pick<RaceResult, "playerId" | "name" | "place" | "timeMs">[],
 ): PodiumPlace[] {
-  return [...results]
+  return results
     .filter((row) => row.timeMs !== null && row.place >= 1 && row.place <= 3)
     .sort((a, b) => a.place - b.place)
-    .slice(0, 3)
-    .map((row, i) => ({
+    .map((row) => ({
       playerId: row.playerId,
       name: row.name,
-      place: (i + 1) as 1 | 2 | 3,
+      place: row.place as PodiumPlace["place"],
     }));
 }
 
-/** The top three of a Grand Prix table, which is already in points order. */
+/** Keep the official ranking, including shared places and skipped steps. */
 export function podiumFromTable(
-  table: readonly { playerId: string; name: string }[],
+  table: readonly Pick<
+    GrandPrixRow,
+    "playerId" | "name" | "place" | "points" | "finishes"
+  >[],
 ): PodiumPlace[] {
-  return table.slice(0, 3).map((row, i) => ({
-    playerId: row.playerId,
-    name: row.name,
-    place: (i + 1) as 1 | 2 | 3,
-  }));
+  return table
+    .filter((row) => row.place >= 1 && row.place <= 3 && grandPrixCanCelebrate(row))
+    .map(({ playerId, name, place }) => ({
+      playerId,
+      name,
+      place: place as PodiumPlace["place"],
+    }));
 }
 
 /** Where each step stands and how tall it is. First in the middle, highest. */

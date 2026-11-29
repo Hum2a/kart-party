@@ -3,10 +3,25 @@ import { z } from "zod";
 export const kartEndReasonSchema = z.enum([
   "all-finished",
   "time-limit",
+  "finish-window",
   "host-ended",
   "race-ended",
 ]);
 export type KartEndReason = z.infer<typeof kartEndReasonSchema>;
+export const kartDnfReasonSchema = z.enum([
+  "retired",
+  "removed",
+  "disconnected",
+  "finish-window",
+  "time-limit",
+  "host-ended",
+  "race-ended",
+]);
+export type KartDnfReason = z.infer<typeof kartDnfReasonSchema>;
+export type KartRetirement = Extract<
+  KartDnfReason,
+  "retired" | "removed" | "disconnected"
+>;
 const activeMs = z.number().int().nonnegative().max(540_000);
 export const kartRecapSchema = z
   .object({
@@ -20,6 +35,7 @@ export const kartRecapSchema = z
             playerId: z.string().min(1).max(120),
             number: z.number().int().min(1).max(100),
             status: z.enum(["RACING", "FINISHED", "DNF"]),
+            dnfReason: kartDnfReasonSchema.optional(),
             checkpoint: z.number().int().min(0).max(8),
             lapTimeMs: activeMs.nullable(),
             sectorsMs: z.array(activeMs.nullable()).max(8),
@@ -43,6 +59,7 @@ export function kartRaceRecap(race: {
     playerId: string;
     number: number;
     status: "RACING" | "FINISHED" | "DNF";
+    dnfReason?: KartDnfReason;
     checkpoint: number;
     lapTimeMs: number | null;
     lastRecoveryAt?: number;
@@ -72,6 +89,7 @@ export function kartRaceRecap(race: {
       playerId: driver.playerId,
       number: driver.number,
       status: driver.status,
+      ...(driver.dnfReason ? { dnfReason: driver.dnfReason } : {}),
       checkpoint: driver.checkpoint,
       lapTimeMs: driver.lapTimeMs,
       sectorsMs: (driver.lap?.crossingsMs ?? [])

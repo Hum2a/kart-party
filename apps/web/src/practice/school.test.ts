@@ -38,6 +38,10 @@ describe("driving school", () => {
     expect(p.steeredLeft).toBe(true);
     expect(p.step).toBe(1);
     p = advanceSchool(p, { ...idle, speed: 5, steer: 0.6 }, 100);
+    expect(schoolSteps[p.step]).toBe("brake");
+    p = advanceSchool(p, { ...idle, speed: 5, braking: true }, 100);
+    expect(schoolSteps[p.step]).toBe("brake");
+    p = advanceSchool(p, { ...idle, speed: 2, braking: true, reversing: true }, 100);
     expect(schoolSteps[p.step]).toBe("drift");
     p = advanceSchool(p, { ...idle, driftLevel: 1 }, 100);
     expect(schoolSteps[p.step]).toBe("boost");
@@ -73,10 +77,11 @@ describe("driving school", () => {
 
   it("names the racer's own keys, or the touch controls on a phone", () => {
     const keys = bindKey(defaultKeyBindings, "gas", "i");
-    expect(schoolInstruction("accelerate", keys, false)).toContain("I or ↑");
-    expect(schoolInstruction("accelerate", keys, true)).toContain("Accelerate");
-    expect(schoolInstruction("item", keys, false)).toContain("floating boxes");
-    expect(schoolInstruction("item", keys, false, true)).toContain("Press E");
-    expect(schoolInstruction("recover", keys, true)).toContain("Back to track");
+    expect(schoolInstruction("accelerate", keys, "keyboard")).toContain("I or ↑");
+    expect(schoolInstruction("accelerate", keys, "touch")).toContain("Accelerate");
+    expect(schoolInstruction("item", keys, "keyboard")).toContain("floating boxes");
+    expect(schoolInstruction("item", keys, "keyboard", true)).toContain("Press E");
+    expect(schoolInstruction("recover", keys, "touch")).toContain("Back to track");
+    expect(schoolInstruction("brake", keys, "gamepad")).toContain("right face button");
   });
 });

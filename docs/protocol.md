@@ -8,7 +8,9 @@ All wire contracts are defined with **Zod** in [`packages/game/src/protocol.ts`]
 
 - **Room Code Alphabet**: 4 uppercase letters from `ABCDEFGHJKLMNPQRSTUVWXYZ` (`24` characters — **`I` and `O` are omitted** to prevent visual ambiguity).
 - **Room Capacity**: Up to `8` human players (`maxRoomPlayers = 8`), plus `0–7` CPU drivers.
-- **Identity**: On first `hello`, `KartRoom` generates a room-scoped `playerId` (`p-...`) and a `32`-byte random `token`. The room stores only the **SHA-256 hash** of the token; the client keeps the raw token in tab `sessionStorage`. Refreshing the tab rejoins the same racer; opening a second tab joins as a new racer.
+- **Identity.** On first `hello`, `KartRoom` gives the browser a room-scoped player ID and reconnect token. The room stores a hash of the token. The client keeps it in memory while reconnecting and in tab `sessionStorage` across refreshes. A returning token can replace an older connection for that seat. A disconnected seat is reserved for 45 seconds. A new arrival during a race watches and can join the next round.
+
+Clients send `?version=1` on the WebSocket upgrade and check `protocolVersion` in `welcome`. An omitted version means v1 for compatibility with cached browsers. An unsupported version closes with `4007` before the room allocates a seat and the browser offers a reload. The browser validates incoming messages and only applies race frames for the active race on its current connection.
 
 ---
 
@@ -60,8 +62,7 @@ sequenceDiagram
         DO-->>C: race { race: KartRaceView, serverNow }
     end
 
-    C->>DO: finish { requestId, report }
-    DO-->>C: ack { requestId, ok: true }
+    Note over DO: Simulate crossing and save the finish
     DO-->>C: room { phase: "results", results }
 ```
 
@@ -97,7 +98,9 @@ All messages are JSON objects validated with `.strict()`.
 | `input`    | `input: { raceId, sequence, steer (-1..1), gas, brake, drift }`                                                                                                                 | Driving intent while `racing`                                                                                                      |
 | `item`     | `requestId`, `raceId`                                                                                                                                                           | Trigger held item                                                                                                                  |
 | `recover`  | `requestId`, `raceId`                                                                                                                                                           | Recover kart back onto the track (`2,000 ms` cooldown)                                                                             |
-| `finish`   | `requestId`, `report: { raceId, elapsedMs, lapsMs }`                                                                                                                            | Submit device-timed finish & lap splits                                                                                            |
+| `finish`   | `requestId`, `report: { raceId, elapsedMs, lapsMs }`                                                                                                                            | Compatibility for restored device-timed races. New races record crossings in the room.                                             |
+| `retire`   | `requestId`, `raceId`                                                                                                                                                           | Retire your own kart and watch the rest of the race                                                                                |
+| `end-cup`  | `requestId`                                                                                                                                                                     | Host action between rounds to release the current cup’s rules                                                                      |
 
 ---
 

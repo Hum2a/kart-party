@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   KartFinish,
   KartInput,
@@ -9,7 +9,7 @@ import { RaceScreen } from "../kart/RaceScreen";
 import { KartDriversContext } from "../kart/drivers-context";
 import type { RaceStage } from "../kart/race-stage";
 
-export type RaceAck = { ok: boolean; message?: string };
+export type RaceAck = { ok: boolean; message?: string; retryable?: boolean };
 type MaybeAsync<T> = T | Promise<T>;
 
 export type RaceActions = {
@@ -31,6 +31,8 @@ export function RaceView({
   actions,
   drivers,
   footer,
+  initialMap,
+  driveSettings,
 }: {
   stage: RaceStage;
   race: KartRaceView | undefined;
@@ -38,12 +40,15 @@ export function RaceView({
   actions: RaceActions;
   drivers: ReadonlyMap<string, LobbyDriver>;
   footer?: ReactNode;
+  initialMap?: boolean;
+  driveSettings?: ReactNode;
 }) {
   const [itemPending, setItemPending] = useState(false);
   const [itemNotice, setItemNotice] = useState("");
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState("");
   const [finishNotice, setFinishNotice] = useState("");
+  const [pendingFinish, setPendingFinish] = useState<KartFinish>();
 
   const onUseItem = useCallback(
     async (raceId: string) => {
@@ -67,16 +72,34 @@ export function RaceView({
     },
     [actions],
   );
-  const onFinish = useCallback(
-    async (report: KartFinish) => {
-      setFinishNotice("Finish recorded — saving your time…");
+  const raceId = race?.raceId;
+  useEffect(() => {
+    if (!connected || !pendingFinish || pendingFinish.raceId !== raceId) return;
+    const report = pendingFinish;
+    let active = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const submit = async (remaining: number) => {
       const ack = await actions.finish(report);
+      if (!active) return;
+      if (ack.retryable && remaining > 0) {
+        retry = setTimeout(() => void submit(remaining - 1), 1_000);
+        return;
+      }
       setFinishNotice(
         ack.ok ? "Time saved." : (ack.message ?? "Your finish could not be saved."),
       );
-    },
-    [actions],
-  );
+      if (!ack.retryable) setPendingFinish(undefined);
+    };
+    void submit(2);
+    return () => {
+      active = false;
+      clearTimeout(retry);
+    };
+  }, [actions, connected, pendingFinish, raceId]);
+  const onFinish = useCallback((report: KartFinish) => {
+    setFinishNotice("Finish recorded — saving your time…");
+    setPendingFinish(report);
+  }, []);
   const onInput = useCallback((input: KartInput) => actions.input(input), [actions]);
   const context = useMemo(
     () => ({ gameId: race?.raceId ?? "", byPlayer: drivers }),
@@ -85,6 +108,8 @@ export function RaceView({
   return (
     <KartDriversContext.Provider value={context}>
       <RaceScreen
+        initialMap={initialMap}
+        driveSettings={driveSettings}
         stage={stage}
         race={race}
         connected={connected}

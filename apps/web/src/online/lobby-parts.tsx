@@ -5,6 +5,7 @@ import { Button } from "../ui/primitives";
 import { DriverBadge } from "../kart/DriverBadge";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import type { useRoom } from "./use-room";
+import { serverTime } from "../live/server-clock";
 
 const InviteQr = lazy(() => import("./InviteQr"));
 
@@ -110,6 +111,18 @@ export function PlayerRow({
   const isHost = player.playerId === view.hostId;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(serverTime);
+  const reservedUntil = player.connected ? undefined : player.reservedUntil;
+  useEffect(() => {
+    if (reservedUntil === undefined) return;
+    setNow(serverTime());
+    const clock = window.setInterval(() => {
+      const next = serverTime();
+      setNow(next);
+      if (next >= reservedUntil) window.clearInterval(clock);
+    }, 1_000);
+    return () => window.clearInterval(clock);
+  }, [reservedUntil]);
   const act = async (body: Parameters<Request>[0], fallback: string) => {
     setBusy(true);
     const ack = await request(body);
@@ -135,7 +148,11 @@ export function PlayerRow({
         {isHost ? (
           <span className="text-xs font-bold uppercase text-accent">Host</span>
         ) : !player.connected ? (
-          <span className="text-xs text-muted">away</span>
+          <span className="text-xs text-muted">
+            {reservedUntil !== undefined && reservedUntil > now
+              ? `Seat held · ${Math.ceil((reservedUntil - now) / 1_000)}s`
+              : "Away"}
+          </span>
         ) : (
           <span className="lobby-badge" data-tone={player.ready ? "ready" : "waiting"}>
             {player.ready ? "Ready" : "Not ready"}
@@ -151,7 +168,9 @@ export function PlayerRow({
         <div className="flex flex-wrap justify-end gap-2">
           {confirming ? (
             <>
-              <span className="self-center text-sm">Remove {player.name}?</span>
+              <span className="self-center text-sm">
+                Remove {player.name}? They can join again if the room is open.
+              </span>
               <button
                 type="button"
                 className="lobby-row-action"

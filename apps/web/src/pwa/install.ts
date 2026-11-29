@@ -10,7 +10,9 @@ export type InstallState = "unavailable" | "ready" | "installed";
 
 let deferred: InstallPromptEvent | null = null;
 let state: InstallState = "unavailable";
+let updateReady = false;
 const listeners = new Set<() => void>();
+const updateListeners = new Set<() => void>();
 const set = (next: InstallState) => {
   state = next;
   listeners.forEach((listener) => listener());
@@ -20,6 +22,22 @@ const standalone = () =>
   typeof window !== "undefined" &&
   (window.matchMedia?.("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+function watchForUpdate(registration: ServiceWorkerRegistration) {
+  const refresh = () => {
+    const next = Boolean(registration.waiting && navigator.serviceWorker.controller);
+    if (next === updateReady) return;
+    updateReady = next;
+    updateListeners.forEach((listener) => listener());
+  };
+  const watchInstallation = () => {
+    registration.installing?.addEventListener("statechange", refresh);
+  };
+  watchInstallation();
+  registration.addEventListener("updatefound", watchInstallation);
+  navigator.serviceWorker.addEventListener("controllerchange", refresh);
+  refresh();
+}
 
 /**
  * Keeps the browser's install prompt for the Settings page's Install button,
@@ -39,9 +57,12 @@ export function installPwa({ register = import.meta.env.PROD } = {}) {
   });
   if (register && "serviceWorker" in navigator)
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        /* The game still works online without the offline worker. */
-      });
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then(watchForUpdate)
+        .catch(() => {
+          /* The game still works online without the offline worker. */
+        });
     });
 }
 
@@ -64,6 +85,17 @@ export function useInstallState(): InstallState {
     },
     () => state,
     () => state,
+  );
+}
+
+export function useUpdateReady(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      updateListeners.add(listener);
+      return () => updateListeners.delete(listener);
+    },
+    () => updateReady,
+    () => false,
   );
 }
 

@@ -9,13 +9,21 @@ import { createSelfPrediction } from "./self-prediction";
 
 const me = "p-device001";
 
+/** Older rooms may still be carrying a device-timed race across an update. */
+function legacyDeviceSession(setup: Parameters<typeof RaceSession.create>[0]) {
+  return RaceSession.restore({
+    ...RaceSession.create(setup).race,
+    timingMode: "device-v1",
+  });
+}
+
 /**
  * The whole device-timed loop with no network: the phone predicts its own kart
  * from the room's seeds, steers it round the track, and reports the finish the
  * room then accepts. A race view without a seed would leave the racer as DNF.
  */
 function driveToFinish(trackId: KartTrackId, laps: 1 | 2 | 3) {
-  const session = RaceSession.create({
+  const session = legacyDeviceSession({
     raceId: `device-${trackId}`,
     players: [{ playerId: me, name: "Phone" }],
     trackId,
@@ -52,7 +60,7 @@ function driveToFinish(trackId: KartTrackId, laps: 1 | 2 | 3) {
 
 describe("device-timed finishes", () => {
   it("seeds the phone with its own kart and a rising revision", () => {
-    const session = RaceSession.create({
+    const session = legacyDeviceSession({
       raceId: "seed",
       players: [{ playerId: me, name: "Phone" }],
       trackId: "party-ring-v1",
@@ -88,7 +96,7 @@ describe("device-timed finishes", () => {
 
 describe("pose reports", () => {
   it("sends the phone's pose with its controls, and the room's copy keeps up", () => {
-    const session = RaceSession.create({
+    const session = legacyDeviceSession({
       raceId: "pose-city",
       players: [{ playerId: me, name: "Phone" }],
       trackId: "city-v1",
@@ -136,7 +144,7 @@ describe("pose reports", () => {
 
   it("reports nothing in a server-timed race", () => {
     const session = RaceSession.create({
-      raceId: "legacy",
+      raceId: "server-timed",
       players: [{ playerId: me, name: "Phone" }],
       trackId: "parkside-v1",
       laps: 1,
@@ -145,7 +153,7 @@ describe("pose reports", () => {
     });
     const prediction = createSelfPrediction();
     prediction.running(true, 0);
-    prediction.server({ ...session.view(me), timingMode: undefined }, 0, 0);
+    prediction.server(session.view(me), 0, 0);
     expect(prediction.report(100)).toBeUndefined();
   });
 });

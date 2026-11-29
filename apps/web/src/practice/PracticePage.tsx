@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { Link, useSearchParams } from "react-router";
 import {
   grandPrixDone,
+  grandPrixCanCelebrate,
   grandPrixNextTrack,
   grandPrixTable,
   kartCup,
   kartTrackId,
   kartTrackName,
+  lapDurations,
   nicknameSchema,
   type DriverStyle,
   type GrandPrixState,
@@ -16,7 +19,7 @@ import {
   type RaceResult,
 } from "@kart-party/game";
 import { Button, LinkButton, Segmented, TextField } from "../ui/primitives";
-import { RaceOptions, type RaceRules } from "../race/RaceOptions";
+import { RaceOptions } from "../race/RaceOptions";
 import { CupPicker, DriverPicker, PaintPicker, TrackPicker } from "../race/pickers";
 import { ResultsTable } from "../race/ResultsTable";
 import { GrandPrixTable, Podium } from "../race/GrandPrixTable";
@@ -34,22 +37,58 @@ import {
   savedPaint,
 } from "../live/identity";
 import { useLocalRace, practicePlayerId, type PracticeSetup } from "./local-race";
-import { formatGap, formatRaceTime, readBest, readGhost } from "./records";
+import {
+  formatGap,
+  formatRaceTime,
+  readBest,
+  readGhost,
+  type PracticeMode,
+} from "./records";
+import {
+  clearSavedCup,
+  readPracticePreferences,
+  readSavedCup,
+  writePracticePreferences,
+  writeSavedCup,
+  type SavedCup,
+} from "./persistence";
+import { Garage } from "./Garage";
+import { recordPersonalStats } from "./progression";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
 import { playSfx } from "../audio/sfx";
 import { SoundButton } from "../audio/SoundSettings";
 
-type PracticeMode = "race" | "grandPrix";
 type PracticePlan = {
   mode: PracticeMode;
   cupId: KartCupId;
+  showSplits?: boolean;
   /** Everything but the track, which a Grand Prix takes from its cup. */
   setup: PracticeSetup;
 };
 
+const quickPlan = (): PracticePlan => ({
+  mode: "race",
+  cupId: "starter-cup",
+  setup: {
+    mode: "race",
+    name: savedName() || "Racer",
+    driver: savedDriver() ?? "racer",
+    paint: savedPaint() ?? "flame",
+    trackId: kartTrackId,
+    laps: 1,
+    cpu: 3,
+    cpuLevel: "easy",
+    items: "off",
+    speedClass: "50",
+  },
+});
+
 export function PracticePage() {
+  const [search, setSearch] = useSearchParams();
   const [plan, setPlan] = useState<PracticePlan | null>(null);
+  const [savedCup, setSavedCup] = useState(readSavedCup);
+  const [cupNotice, setCupNotice] = useState("");
   const [run, setRun] = useState(0);
   const [grandPrix, setGrandPrix] = useState<GrandPrixState | null>(null);
   // The track is fixed when a race starts, so the table updating cannot change it.
@@ -59,16 +98,37 @@ export function PracticePage() {
     setTrackId(next ? (grandPrixNextTrack(next) ?? fallback) : fallback);
     setRun((n) => n + 1);
   };
+  const saveCup = (setup: PracticeSetup, cup: GrandPrixState) => {
+    const value = { setup, cup };
+    setSavedCup({ status: "ready", value });
+    setCupNotice(writeSavedCup(value) ? "" : "Could not save this cup on this device.");
+  };
+  const start = (value: PracticePlan) => {
+    setPlan(value);
+    const cup = value.mode === "grandPrix" ? { cupId: value.cupId, races: [] } : null;
+    if (cup) saveCup(value.setup, cup);
+    begin(cup, value.setup.trackId);
+  };
+  const resumeCup = ({ setup, cup }: SavedCup) => {
+    setPlan({ mode: "grandPrix", setup, cupId: cup.cupId });
+    begin(cup, setup.trackId);
+  };
+  const clearCup = () => {
+    setSavedCup({ status: "empty" });
+    setCupNotice(
+      clearSavedCup() ? "" : "Could not remove the saved cup from this device.",
+    );
+  };
   if (!plan)
-    return (
+    return search.get("quick") === "1" ? (
+      <QuickPractice onStart={() => start(quickPlan())} />
+    ) : (
       <PracticeSetupForm
-        onStart={(value) => {
-          setPlan(value);
-          begin(
-            value.mode === "grandPrix" ? { cupId: value.cupId, races: [] } : null,
-            value.setup.trackId,
-          );
-        }}
+        onStart={start}
+        savedCup={savedCup}
+        cupNotice={cupNotice}
+        onResumeCup={resumeCup}
+        onClearCup={clearCup}
       />
     );
   return (
@@ -77,40 +137,150 @@ export function PracticePage() {
       setup={{ ...plan.setup, trackId }}
       run={run}
       grandPrix={grandPrix}
-      onFinished={(results) =>
-        setGrandPrix((gp) => (gp ? { ...gp, races: [...gp.races, results] } : gp))
-      }
+      showSplits={plan.showSplits !== false}
+      cupNotice={cupNotice}
+      onFinished={(results) => {
+        if (!grandPrix || grandPrixDone(grandPrix)) return;
+        const next = { ...grandPrix, races: [...grandPrix.races, results] };
+        setGrandPrix(next);
+        saveCup(plan.setup, next);
+      }}
       onAgain={() => {
-        // After the final race, "again" starts a fresh cup; otherwise rerun this track.
-        if (grandPrix && grandPrixDone(grandPrix))
-          begin({ cupId: grandPrix.cupId, races: [] }, plan.setup.trackId);
+        if (grandPrix && grandPrixDone(grandPrix)) start(plan);
         else setRun((n) => n + 1);
       }}
       onNext={() => begin(grandPrix, plan.setup.trackId)}
-      onChange={() => setPlan(null)}
+      onChange={() => {
+        setPlan(null);
+        if (search.has("quick")) setSearch({}, { replace: true });
+      }}
     />
   );
 }
 
-function PracticeSetupForm({ onStart }: { onStart: (plan: PracticePlan) => void }) {
+function QuickPractice({ onStart }: { onStart: () => void }) {
+  useMusic("menu");
+  return (
+    <main className="mx-auto grid max-w-xl gap-6 px-4 pb-16 pt-8">
+      <LinkButton to="/" variant="secondary" className="justify-self-start">
+        ← Home
+      </LinkButton>
+      <section className="panel grid gap-4 p-5">
+        <h1 className="wordmark text-4xl">Quick practice</h1>
+        <p className="text-muted">
+          One lap of Party Ring at 50cc, with three easy rivals and no items.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={onStart}>Start quick race</Button>
+          <LinkButton to="/practice" variant="secondary">
+            Choose race settings
+          </LinkButton>
+        </div>
+        <Link to="/school" className="w-fit underline">
+          Visit driving school
+        </Link>
+      </section>
+    </main>
+  );
+}
+
+function SavedCupPanel({
+  saved,
+  notice,
+  onResume,
+  onClear,
+}: {
+  saved: ReturnType<typeof readSavedCup>;
+  notice: string;
+  onResume: (saved: SavedCup) => void;
+  onClear: () => void;
+}) {
+  if (saved.status === "empty") return notice ? <p role="status">{notice}</p> : null;
+  if (saved.status === "invalid")
+    return (
+      <section className="panel grid gap-3 p-5">
+        <h2 className="wordmark text-2xl">Saved Grand Prix unavailable</h2>
+        <p className="text-muted">This saved cup could not be opened.</p>
+        <Button variant="secondary" className="justify-self-start" onClick={onClear}>
+          Clear saved cup
+        </Button>
+      </section>
+    );
+  const { value } = saved;
+  const { cup } = value;
+  const next = grandPrixNextTrack(cup);
+  return (
+    <section className="panel grid gap-3 p-5" aria-labelledby="practice-cup-heading">
+      <h2 className="wordmark text-2xl" id="practice-cup-heading">
+        Saved Grand Prix
+      </h2>
+      {cup.races.length ? (
+        <GrandPrixTable
+          cupId={cup.cupId}
+          round={cup.races.length}
+          table={grandPrixTable(cup.races)}
+          selfId={practicePlayerId}
+        />
+      ) : (
+        <p>{kartCup(cup.cupId).name}</p>
+      )}
+      {notice ? <p role="status">{notice}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {next ? (
+          <Button onClick={() => onResume(value)}>
+            Continue on {kartTrackName(next)}
+          </Button>
+        ) : null}
+        <Button variant="secondary" onClick={onClear}>
+          {next ? "Abandon saved cup" : "Clear finished cup"}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function PracticeSetupForm({
+  onStart,
+  savedCup,
+  cupNotice,
+  onResumeCup,
+  onClearCup,
+}: {
+  onStart: (plan: PracticePlan) => void;
+  savedCup: ReturnType<typeof readSavedCup>;
+  cupNotice: string;
+  onResumeCup: (saved: SavedCup) => void;
+  onClearCup: () => void;
+}) {
   useMusic("menu");
   const [name, setName] = useState(() => savedName() || "Racer");
   const [driver, setDriver] = useState<DriverStyle>(() => savedDriver() ?? "racer");
   const [paint, setPaint] = useState<KartPaint>(() => savedPaint() ?? "flame");
-  const [mode, setMode] = useState<PracticeMode>("race");
-  const [trackId, setTrackId] = useState<KartTrackId>(kartTrackId);
-  const [cupId, setCupId] = useState<KartCupId>("starter-cup");
-  const [rules, setRules] = useState<RaceRules>({
-    laps: 3,
-    cpu: 3,
-    cpuLevel: "normal",
-    items: "all",
-    speedClass: "100",
-  });
+  const [preferences, setPreferences] = useState(readPracticePreferences);
+  const { mode, drafts } = preferences;
+  const { trackId, cupId, rules, showGhost, showSplits } = drafts[mode];
+  const [useLegacyGhost, setUseLegacyGhost] = useState(false);
   const [error, setError] = useState("");
-  const key = { trackId, laps: rules.laps, speedClass: rules.speedClass };
-  const best = mode === "race" ? readBest(key) : undefined;
-  const ghost = mode === "race" && rules.cpu === 0 ? readGhost(key) : undefined;
+  useEffect(() => writePracticePreferences(preferences), [preferences]);
+  const updateDraft = (change: Partial<(typeof drafts)[PracticeMode]>) =>
+    setPreferences((current) => ({
+      ...current,
+      drafts: {
+        ...current.drafts,
+        [mode]: { ...current.drafts[mode], ...change },
+      },
+    }));
+  const timeTrial = mode === "timeTrial";
+  const key = { ...rules, trackId, mode };
+  const best = mode !== "grandPrix" ? readBest(key) : undefined;
+  const ghost = timeTrial ? readGhost(key) : undefined;
+  const previousBest =
+    mode !== "grandPrix" ? readBest({ ...key, mode: undefined }) : undefined;
+  const previousGhost = timeTrial ? readGhost({ ...key, mode: undefined }) : undefined;
+  const hasActiveCup =
+    savedCup.status === "ready" && !grandPrixDone(savedCup.value.cup);
+  const blockedCup =
+    mode === "grandPrix" && (hasActiveCup || savedCup.status === "invalid");
   return (
     <main className="mx-auto grid max-w-4xl gap-6 px-4 pb-16 pt-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -126,19 +296,31 @@ function PracticeSetupForm({ onStart }: { onStart: (plan: PracticePlan) => void 
             A single race, a Grand Prix cup, or a time trial against your ghost.
           </p>
         </div>
-        {mode === "race" ? (
+        {mode !== "grandPrix" ? (
           <p className="text-sm text-muted" aria-live="polite">
             {best
               ? `Best on ${kartTrackName(trackId)}, ${rules.laps} ${rules.laps === 1 ? "lap" : "laps"}, ${rules.speedClass}cc: ${formatRaceTime(best.timeMs)}${best.bestLapMs ? ` · best lap ${formatRaceTime(best.bestLapMs)}` : ""}`
               : "No best time here yet."}
             {ghost ? " · Ghost ready" : ""}
+            {previousBest ? (
+              <span className="block">
+                Legacy best (mixed rules) {formatRaceTime(previousBest.timeMs)}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </header>
+      <SavedCupPanel
+        saved={savedCup}
+        notice={cupNotice}
+        onResume={onResumeCup}
+        onClear={onClearCup}
+      />
       <form
         className="panel grid gap-6 p-5"
         onSubmit={(event) => {
           event.preventDefault();
+          if (blockedCup) return;
           const parsed = nicknameSchema.safeParse(name);
           if (!parsed.success) {
             setError(parsed.error.issues[0]?.message ?? "Choose a name.");
@@ -150,7 +332,18 @@ function PracticeSetupForm({ onStart }: { onStart: (plan: PracticePlan) => void 
           onStart({
             mode,
             cupId,
-            setup: { name: parsed.data, driver, paint, trackId, ...rules },
+            showSplits,
+            setup: {
+              name: parsed.data,
+              driver,
+              paint,
+              trackId,
+              ...rules,
+              ...(timeTrial ? { cpu: 0, cpuLevel: "normal", items: "off" } : {}),
+              mode,
+              showGhost,
+              useLegacyGhost: timeTrial && Boolean(previousGhost) && useLegacyGhost,
+            },
           });
         }}
       >
@@ -170,10 +363,11 @@ function PracticeSetupForm({ onStart }: { onStart: (plan: PracticePlan) => void 
         <Segmented
           label="Mode"
           value={mode}
-          onChange={setMode}
+          onChange={(next) => setPreferences((current) => ({ ...current, mode: next }))}
           options={[
             { value: "race", label: "Single race" },
-            { value: "grandPrix", label: "Grand Prix", note: "A cup of races, points" },
+            { value: "timeTrial", label: "Time Trial" },
+            { value: "grandPrix", label: "Grand Prix" },
           ]}
         />
         <AnimatePresence mode="wait" initial={false}>
@@ -184,26 +378,74 @@ function PracticeSetupForm({ onStart }: { onStart: (plan: PracticePlan) => void 
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
           >
-            {mode === "race" ? (
-              <TrackPicker value={trackId} onChange={setTrackId} />
+            {mode !== "grandPrix" ? (
+              <TrackPicker
+                value={trackId}
+                onChange={(next) => updateDraft({ trackId: next })}
+              />
             ) : (
-              <CupPicker value={cupId} onChange={setCupId} />
+              <CupPicker
+                value={cupId}
+                onChange={(next) => updateDraft({ cupId: next })}
+              />
             )}
           </motion.div>
         </AnimatePresence>
         <RaceOptions
           value={rules}
-          onChange={setRules}
-          timeTrialLabel={mode === "race"}
+          onChange={(next) => updateDraft({ rules: next })}
+          timeTrial={timeTrial}
         />
-        <Button type="submit" className="justify-self-start px-10">
+        {timeTrial ? (
+          <fieldset className="grid gap-2">
+            <legend className="font-bold">Time Trial display</legend>
+            <p className="text-muted">Race on an empty circuit with items off.</p>
+            <label className="flex min-h-8 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showGhost}
+                onChange={(event) => updateDraft({ showGhost: event.target.checked })}
+              />
+              Show ghost kart
+            </label>
+            <label className="flex min-h-8 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showSplits}
+                onChange={(event) => updateDraft({ showSplits: event.target.checked })}
+              />
+              Show lap splits
+            </label>
+            {previousGhost ? (
+              <label className="flex min-h-8 items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={useLegacyGhost}
+                  onChange={(event) => setUseLegacyGhost(event.target.checked)}
+                />
+                Compare against legacy ghost (mixed rules)
+              </label>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {blockedCup ? (
+          <p className="text-muted">
+            Continue or clear the saved cup before starting another.
+          </p>
+        ) : null}
+        <Button
+          type="submit"
+          className="justify-self-start px-10"
+          disabled={blockedCup}
+        >
           {mode === "grandPrix"
             ? "Start Grand Prix"
-            : rules.cpu === 0
+            : timeTrial
               ? "Start time trial"
               : "Start race"}
         </Button>
       </form>
+      <Garage />
     </main>
   );
 }
@@ -212,6 +454,8 @@ function PracticeRace({
   setup,
   run,
   grandPrix,
+  showSplits,
+  cupNotice,
   onFinished,
   onAgain,
   onNext,
@@ -220,6 +464,8 @@ function PracticeRace({
   setup: PracticeSetup;
   run: number;
   grandPrix: GrandPrixState | null;
+  showSplits: boolean;
+  cupNotice: string;
   onFinished: (results: RaceResult[]) => void;
   onAgain: () => void;
   onNext: () => void;
@@ -245,20 +491,70 @@ function PracticeRace({
     [setup.driver, setup.paint],
   );
   const outcome = local.outcome;
-  // Hand each finished race to the Grand Prix exactly once.
+  const self = local.race.participants.find(
+    (driver) => driver.playerId === practicePlayerId,
+  );
+  const progress = useRef({
+    charged: false,
+    chargedDrifts: 0,
+    itemHits: new Set<number>(),
+  });
+  const recorded = useRef(false);
   useEffect(() => {
-    if (outcome) onFinished(outcome.results);
-  }, [outcome]);
+    const current = progress.current;
+    const charged = (self?.driftLevel ?? 0) > 0;
+    if (charged && !current.charged) current.chargedDrifts++;
+    current.charged = charged;
+    const presentation = local.race.presentation;
+    if (presentation?.version === 3) {
+      for (const hit of presentation.items.hits ?? []) {
+        if (hit.kind === "hit" && hit.by === practicePlayerId)
+          current.itemHits.add(hit.eventId);
+      }
+    }
+  }, [local.race, self]);
+  useEffect(() => {
+    if (!outcome || recorded.current) return;
+    recorded.current = true;
+    const result = outcome.results.find((row) => row.playerId === practicePlayerId);
+    if (result?.timeMs != null) {
+      const current = progress.current;
+      const hasRivals = outcome.results.length > 1;
+      const rounds = grandPrix && [...grandPrix.races, outcome.results];
+      const finishedCup = Boolean(
+        grandPrix &&
+        rounds?.length === kartCup(grandPrix.cupId).tracks.length &&
+        rounds.every((round) =>
+          round.some((row) => row.playerId === practicePlayerId && row.timeMs !== null),
+        ),
+      );
+      const cupWinner =
+        finishedCup && rounds
+          ? grandPrixTable(rounds).find((row) => row.playerId === practicePlayerId)
+              ?.place === 1
+          : false;
+      recordPersonalStats({
+        racesFinished: 1,
+        racesWon: hasRivals && result.place === 1 ? 1 : 0,
+        cupsFinished: finishedCup ? 1 : 0,
+        cupsWon: hasRivals && cupWinner ? 1 : 0,
+        chargedDrifts: current.chargedDrifts,
+        itemHits: current.itemHits.size,
+      });
+    }
+    onFinished(outcome.results);
+  }, [grandPrix, onFinished, outcome]);
   const cup = grandPrix ? kartCup(grandPrix.cupId) : undefined;
   const table = grandPrix ? grandPrixTable(grandPrix.races) : [];
   const finalRace = Boolean(grandPrix && grandPrixDone(grandPrix));
+  const ownStanding = table.find((row) => row.playerId === practicePlayerId);
   // A finished Grand Prix may unlock paints and drivers on this device.
   const freshUnlocks = useGrandPrixUnlocks(
     outcome && grandPrix && finalRace
       ? {
           key: `${grandPrix.cupId}:${outcome.results.map((row) => `${row.playerId}=${row.timeMs}`).join(",")}`,
           cupId: grandPrix.cupId,
-          place: table.find((row) => row.playerId === practicePlayerId)?.place,
+          place: grandPrixCanCelebrate(ownStanding) ? ownStanding?.place : undefined,
         }
       : null,
   );
@@ -269,22 +565,48 @@ function PracticeRace({
     if (celebrating) playSfx("podium");
   }, [celebrating]);
   const nextTrack = grandPrix ? grandPrixNextTrack(grandPrix) : undefined;
-  const [splitVisible, setSplitVisible] = useState(false);
+  const pauseButton = useRef<HTMLButtonElement>(null);
+  const pauseDialog = useRef<HTMLDialogElement>(null);
+  const resumeButton = useRef<HTMLButtonElement>(null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!local.split) return;
-    setSplitVisible(true);
-    const hide = setTimeout(() => setSplitVisible(false), 3_000);
-    return () => clearTimeout(hide);
-  }, [local.split]);
+    const dialog = pauseDialog.current;
+    if (!dialog) return;
+    if (local.paused && !dialog.open) {
+      dialog.showModal();
+      resumeButton.current?.focus();
+    } else if (!local.paused && dialog.open) {
+      dialog.close();
+      pauseButton.current?.focus();
+    }
+  }, [local.paused]);
+  useEffect(() => {
+    if (outcome) resultsHeading.current?.focus();
+  }, [outcome]);
+  const splits = self?.lapsMs ?? (self?.lapTimeMs ? [self.lapTimeMs] : []);
+  const lastSplit = local.split && splits[local.split.lap - 1];
+  const splitVisible =
+    showSplits && lastSplit !== undefined && local.race.elapsedMs - lastSplit < 3_000;
+  const trialResult = outcome?.results.find((row) => row.playerId === practicePlayerId);
+  const recap =
+    local.race.presentation?.version !== 2
+      ? local.race.presentation?.recap?.drivers.find(
+          (driver) => driver.playerId === practicePlayerId,
+        )
+      : undefined;
+  const offerSchool =
+    outcome && (trialResult?.timeMs === null || (recap?.recoveries ?? 0) >= 2);
   return (
     <div className="relative">
-      <RaceView
-        stage={local.stage}
-        race={local.race}
-        actions={actions}
-        drivers={drivers}
-        footer={<p className="text-muted">Results are coming up…</p>}
-      />
+      <div inert={Boolean(outcome)}>
+        <RaceView
+          stage={local.stage}
+          race={local.race}
+          actions={actions}
+          drivers={drivers}
+          footer={<p className="text-muted">Results are coming up…</p>}
+        />
+      </div>
       {cup && local.stage.phase !== "done" ? (
         <p
           className="practice-round panel px-3 py-1.5 text-sm font-bold"
@@ -294,7 +616,7 @@ function PracticeRace({
         </p>
       ) : null}
       <AnimatePresence>
-        {splitVisible && local.split ? (
+        {!outcome && splitVisible && local.split ? (
           <motion.p
             key={`split-${local.split.lap}`}
             role="status"
@@ -303,43 +625,46 @@ function PracticeRace({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
           >
-            Lap {local.split.lap} {formatGap(local.split.gapMs)} vs ghost
+            Lap {local.split.lap} {formatGap(local.split.gapMs)} vs{" "}
+            {setup.useLegacyGhost ? "legacy ghost" : "ghost"}
           </motion.p>
         ) : null}
       </AnimatePresence>
       {local.stage.phase !== "done" ? (
         <div className="practice-menu">
           <Button
+            ref={pauseButton}
             variant="secondary"
             className="min-h-10 px-3 text-base"
-            aria-pressed={local.paused}
-            onClick={() => local.pause(!local.paused)}
+            aria-haspopup="dialog"
+            onClick={() => local.pause(true)}
           >
-            {local.paused ? "Resume" : "Pause"}
+            Pause
           </Button>
-          <AnimatePresence>
-            {local.paused ? (
-              <motion.div
-                key="paused"
-                className="practice-paused panel grid gap-3 p-5"
-                initial={{ opacity: 0, scale: reduced ? 1 : 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduced ? 0.12 : 0.18 }}
-                role="dialog"
-                aria-label="Paused"
-              >
-                <h2 className="wordmark text-3xl">Paused</h2>
-                <Button onClick={() => local.pause(false)}>Resume</Button>
-                <Button variant="secondary" onClick={onAgain}>
-                  Restart race
-                </Button>
-                <Button variant="secondary" onClick={onChange}>
-                  Quit to setup
-                </Button>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
+          <dialog
+            ref={pauseDialog}
+            className="practice-paused panel m-auto max-h-[calc(100dvh-2rem)] overflow-auto p-5 text-foreground backdrop:bg-background/70"
+            aria-labelledby="practice-pause-heading"
+            onCancel={(event) => {
+              event.preventDefault();
+              local.pause(false);
+            }}
+          >
+            <div className="grid gap-3">
+              <h2 id="practice-pause-heading" className="wordmark text-3xl">
+                Paused
+              </h2>
+              <Button ref={resumeButton} onClick={() => local.pause(false)}>
+                Resume
+              </Button>
+              <Button variant="secondary" onClick={onAgain}>
+                Restart race
+              </Button>
+              <Button variant="secondary" onClick={onChange}>
+                Quit to setup
+              </Button>
+            </div>
+          </dialog>
         </div>
       ) : null}
       <AnimatePresence>
@@ -367,9 +692,15 @@ function PracticeRace({
             }
             aria-labelledby="practice-results-heading"
           >
-            <h2 id="practice-results-heading" className="wordmark text-3xl">
+            <h2
+              id="practice-results-heading"
+              className="wordmark text-3xl"
+              tabIndex={-1}
+              ref={resultsHeading}
+            >
               {finalRace ? "Grand Prix complete" : "Results"}
             </h2>
+            {cupNotice ? <p role="status">{cupNotice}</p> : null}
             <PodiumStage
               places={
                 finalRace ? podiumFromTable(table) : podiumPlaces(outcome.results)
@@ -392,6 +723,28 @@ function PracticeRace({
                   : ""}
                 {outcome.ghostSaved ? " · ghost saved" : ""}
               </p>
+            ) : null}
+            {outcome.ghostSaveFailed ? (
+              <p role="status" className="text-muted">
+                Could not save a ghost for this run.
+              </p>
+            ) : null}
+            {setup.mode === "timeTrial" && showSplits && splits.length ? (
+              <ol
+                className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums"
+                aria-label="Lap times"
+              >
+                {lapDurations(splits).map((time, index) => (
+                  <li key={index}>
+                    Lap {index + 1} {formatRaceTime(time)}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {offerSchool ? (
+              <Link to="/school" className="w-fit underline">
+                Practise with driving school
+              </Link>
             ) : null}
             {grandPrix ? (
               <GrandPrixTable

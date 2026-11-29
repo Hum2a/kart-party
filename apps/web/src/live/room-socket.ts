@@ -1,16 +1,26 @@
-import type {
-  ClientMessage,
-  KartEmote,
-  KartInput,
-  KartRaceView,
-  RoomView,
-  ServerMessage,
+import {
+  roomProtocolVersion,
+  serverMessageSchema,
+  type ClientMessage,
+  type KartEmote,
+  type KartInput,
+  type KartRaceView,
+  type RoomView,
 } from "@kart-party/game";
-import { noteServerTime } from "./server-clock";
+import { lookupRoom } from "../api/rooms";
+import { clientClock, noteServerTime, resetServerClock } from "./server-clock";
 import { saveToken, savedToken, type Identity } from "./identity";
 
 export type ConnectionStatus =
-  "connecting" | "open" | "reconnecting" | "full" | "closed" | "kicked" | "locked";
+  | "connecting"
+  | "open"
+  | "reconnecting"
+  | "full"
+  | "closed"
+  | "kicked"
+  | "locked"
+  | "incompatible"
+  | "replaced";
 export type EmoteEvent = { id: number; playerId: string; emote: KartEmote };
 export type RoomEvent =
   | { kind: "status"; status: ConnectionStatus; message?: string }
@@ -18,7 +28,7 @@ export type RoomEvent =
   | { kind: "room"; room: RoomView }
   | { kind: "race"; race: KartRaceView }
   | { kind: "emote"; emote: EmoteEvent };
-export type Ack = { ok: boolean; message?: string };
+export type Ack = { ok: boolean; message?: string; retryable?: boolean };
 
 /** Full jitter, capped: a room's worth of phones must not reconnect in step. */
 export function reconnectDelay(attempt: number, random = Math.random): number {
@@ -29,16 +39,22 @@ export function reconnectDelay(attempt: number, random = Math.random): number {
 /** Controls are dropped rather than queued when the socket is backed up. */
 const maxBufferedBytes = 8_192;
 const requestTimeoutMs = 8_000;
+const handshakeTimeoutMs = 8_000;
+const versionMessage =
+  "This room uses a different game version. Reload Kart Party to rejoin.";
 
 type Requestable = Exclude<
   ClientMessage,
   { type: "hello" } | { type: "input" } | { type: "ping" } | { type: "emote" }
 >;
 /** Close codes after which the room will not take this socket back. */
-const finalCloses: Record<number, ConnectionStatus> = {
-  4003: "kicked",
-  4004: "closed",
-  4005: "locked",
+const finalCloses: Partial<Record<number, [ConnectionStatus, string]>> = {
+  4000: ["full", "This room is full."],
+  4003: ["kicked", "The host removed you from this room."],
+  4004: ["closed", "This room has closed."],
+  4005: ["locked", "The host has locked this room."],
+  4006: ["replaced", "This seat is active in another tab."],
+  4007: ["incompatible", versionMessage],
 };
 type RequestBody = Requestable extends infer M
   ? M extends { requestId: string }
@@ -55,17 +71,26 @@ export function openRoomSocket(
   code: string,
   identity: Identity,
   listener: (event: RoomEvent) => void,
-  options: { url?: string; WebSocketImpl?: typeof WebSocket } = {},
+  options: {
+    url?: string;
+    WebSocketImpl?: typeof WebSocket;
+    fetcher?: typeof fetch;
+  } = {},
 ) {
   const Impl = options.WebSocketImpl ?? WebSocket;
-  const url =
+  const url = new URL(
     options.url ??
-    `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/rooms/${code}/ws`;
+      `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/rooms/${code}/ws`,
+  );
+  url.searchParams.set("version", String(roomProtocolVersion));
   let socket: WebSocket | undefined;
   let attempt = 0;
   let stopped = false;
+  let token = savedToken(code);
   let retry: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let handshake: ReturnType<typeof setTimeout> | undefined;
+  let pings: ReturnType<typeof setTimeout>[] = [];
   let counter = 0;
   const pending = new Map<
     string,
@@ -77,23 +102,43 @@ export function openRoomSocket(
     socket.send(JSON.stringify(message));
     return true;
   };
-  const ping = () => raw({ type: "ping", t: Date.now() });
+  const ping = () => raw({ type: "ping", t: clientClock() });
 
-  function settleAll(message: string) {
+  function settleAll(message: string, retryable = false) {
     for (const [id, entry] of pending) {
       clearTimeout(entry.timer);
-      entry.resolve({ ok: false, message });
+      entry.resolve({ ok: false, message, ...(retryable ? { retryable } : {}) });
       pending.delete(id);
     }
   }
 
+  function clearConnectionTimers() {
+    clearTimeout(handshake);
+    clearInterval(heartbeat);
+    for (const pingTimer of pings) clearTimeout(pingTimer);
+    pings = [];
+  }
+
+  function stop(status: ConnectionStatus, message: string) {
+    stopped = true;
+    clearConnectionTimers();
+    settleAll(message);
+    if (status === "kicked" || status === "closed") saveToken(code, null);
+    listener({ kind: "status", status, message });
+  }
+
   function connect() {
+    resetServerClock();
     listener({ kind: "status", status: attempt === 0 ? "connecting" : "reconnecting" });
-    const ws = new Impl(url);
+    const ws = new Impl(url.href);
     socket = ws;
+    let activeRaceId: string | undefined;
+    let elapsedMs = -1;
+    handshake = setTimeout(() => {
+      if (socket === ws && !stopped) ws.close();
+    }, handshakeTimeoutMs);
     ws.addEventListener("open", () => {
-      attempt = 0;
-      const token = savedToken(code);
+      if (socket !== ws || stopped) return;
       raw({
         type: "hello",
         name: identity.name,
@@ -102,29 +147,49 @@ export function openRoomSocket(
         ...(identity.paint ? { paint: identity.paint } : {}),
       });
       // A few quick samples give a usable clock offset before GO.
-      for (let i = 0; i < 5; i++) setTimeout(ping, i * 150);
+      pings = Array.from({ length: 5 }, (_, i) => setTimeout(ping, i * 150));
       heartbeat = setInterval(ping, 20_000);
     });
     ws.addEventListener("message", (event) => {
-      let message: ServerMessage;
+      if (socket !== ws || stopped) return;
+      let rawMessage: unknown;
       try {
-        message = JSON.parse(String(event.data)) as ServerMessage;
+        rawMessage = JSON.parse(String(event.data));
       } catch {
         return;
       }
+      const parsed = serverMessageSchema.safeParse(rawMessage);
+      if (!parsed.success) return;
+      const message = parsed.data;
       switch (message.type) {
         case "welcome":
+          if ((message.protocolVersion ?? 1) !== roomProtocolVersion) {
+            stop("incompatible", versionMessage);
+            ws.close();
+            return;
+          }
+          clearTimeout(handshake);
+          attempt = 0;
+          token = message.token;
           saveToken(code, message.token);
           listener({ kind: "status", status: "open" });
           listener({ kind: "welcome", playerId: message.playerId });
           return;
         case "pong":
-          noteServerTime(message.t, message.serverNow, Date.now());
+          noteServerTime(message.t, message.serverNow, clientClock());
           return;
         case "room":
+          if (message.room.raceId !== activeRaceId) elapsedMs = -1;
+          activeRaceId = message.room.raceId;
           listener({ kind: "room", room: message.room });
           return;
         case "race":
+          if (
+            message.race.raceId !== activeRaceId ||
+            message.race.elapsedMs < elapsedMs
+          )
+            return;
+          elapsedMs = message.race.elapsedMs;
           listener({ kind: "race", race: message.race });
           return;
         case "emote":
@@ -142,45 +207,37 @@ export function openRoomSocket(
           return;
         }
         case "error":
-          if (
+          if (message.code === "not-found") stop("closed", message.message);
+          else if (
             message.code === "full" ||
             message.code === "kicked" ||
             message.code === "locked"
           ) {
-            stopped = true;
-            // A removed racer starts afresh if they come back.
-            if (message.code === "kicked") saveToken(code, null);
-            listener({
-              kind: "status",
-              status: message.code,
-              message: message.message,
-            });
+            stop(message.code, message.message);
           }
           return;
       }
     });
     ws.addEventListener("close", (event) => {
-      clearInterval(heartbeat);
-      settleAll("Connection lost. Try again in a moment.");
-      if (stopped) return;
+      if (socket !== ws || stopped) return;
+      clearConnectionTimers();
       const final = finalCloses[event.code];
       if (final) {
-        stopped = true;
-        if (final === "kicked") saveToken(code, null);
-        listener({
-          kind: "status",
-          status: final,
-          message:
-            final === "closed"
-              ? "This room has closed."
-              : final === "locked"
-                ? "The host has locked this room."
-                : "The host removed you from this room.",
-        });
+        stop(...final);
         return;
       }
+      settleAll("Connection lost. Try again in a moment.", true);
       listener({ kind: "status", status: "reconnecting" });
       retry = setTimeout(connect, reconnectDelay(attempt++));
+      // Browsers hide an HTTP rejection from the socket's close event.
+      if (attempt === 1 || attempt % 4 === 0) {
+        void lookupRoom(code, options.fetcher).then((result) => {
+          if (stopped || attempt === 0 || result !== "missing") return;
+          clearTimeout(retry);
+          stop("closed", "This room has closed.");
+          socket?.close(1000, "Room closed");
+        });
+      }
     });
   }
 
@@ -191,12 +248,20 @@ export function openRoomSocket(
       const requestId = `r${Date.now().toString(36)}${(counter++).toString(36)}`;
       return new Promise<Ack>((resolve) => {
         if (!raw({ ...body, requestId } as ClientMessage)) {
-          resolve({ ok: false, message: "Not connected yet. Try again in a moment." });
+          resolve({
+            ok: false,
+            message: "Not connected yet. Try again in a moment.",
+            retryable: true,
+          });
           return;
         }
         const timer = setTimeout(() => {
           pending.delete(requestId);
-          resolve({ ok: false, message: "No answer from the room. Try again." });
+          resolve({
+            ok: false,
+            message: "No answer from the room. Try again.",
+            retryable: true,
+          });
         }, requestTimeoutMs);
         pending.set(requestId, { resolve, timer });
       });
@@ -211,8 +276,9 @@ export function openRoomSocket(
     },
     close() {
       stopped = true;
+      resetServerClock();
       clearTimeout(retry);
-      clearInterval(heartbeat);
+      clearConnectionTimers();
       settleAll("Left the room.");
       socket?.close(1000, "Left");
     },

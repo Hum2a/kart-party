@@ -20,10 +20,11 @@ function newCode(): string {
 app.get("/api/health", (c) => c.json({ ok: true, env: c.env.APP_ENV }));
 
 app.post("/api/rooms", async (c) => {
+  const listed = c.req.query("listed") === "1";
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = newCode();
     const stub = rooms(c.env).get(rooms(c.env).idFromName(code));
-    if (await stub.create(code, Date.now())) return c.json({ code }, 201);
+    if (await stub.create(code, Date.now(), listed)) return c.json({ code }, 201);
   }
   return c.json(
     { error: "busy", message: "Could not find a free room code. Try again." },
@@ -43,7 +44,9 @@ app.get("/api/rooms/:code", async (c) => {
   if (!code.success) return c.json({ exists: false }, 404);
   const stub = rooms(c.env).get(rooms(c.env).idFromName(code.data));
   const room = await stub.describe();
-  return c.json({ code: code.data, ...room }, room.exists ? 200 : 404);
+  return c.json({ code: code.data, ...room }, room.exists ? 200 : 404, {
+    "Cache-Control": "no-store",
+  });
 });
 
 app.get("/api/rooms/:code/ws", async (c) => {

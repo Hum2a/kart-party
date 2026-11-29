@@ -26,12 +26,13 @@ it("changes items, CPU difficulty and laps, and explains the item set", () => {
     within(screen.getByRole("group", { name: "Laps" })).getByLabelText("1"),
   );
   expect(change).toHaveBeenLastCalledWith({ ...rules, laps: 1 });
-  view.rerender(
-    <RaceOptions value={{ ...rules, cpu: 0 }} onChange={change} timeTrialLabel />,
-  );
-  expect(screen.getByLabelText("Time trial")).toBeTruthy();
+  view.rerender(<RaceOptions value={{ ...rules, cpu: 0 }} onChange={change} />);
   // Difficulty means nothing with no CPU racers.
   expect(screen.getByLabelText("Hard").matches(":disabled")).toBe(true);
+  view.rerender(<RaceOptions value={rules} onChange={change} timeTrial />);
+  expect(screen.queryByRole("group", { name: "CPU racers" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Items" })).toBeNull();
+  expect(screen.getByRole("group", { name: "Engine class" })).toBeTruthy();
 });
 
 it("names every paint and reports the chosen one", () => {

@@ -175,7 +175,7 @@ it("lists open rooms without names and joins one", async () => {
   render(<QuickPlay onJoin={join} fetcher={fetcher} />);
   await screen.findByText("WXYZ");
   expect(screen.getByText(/3\/8 racers · Racing now/)).toBeTruthy();
-  fireEvent.click(screen.getByLabelText("Join room WXYZ"));
+  fireEvent.click(screen.getByLabelText("Watch room WXYZ"));
   expect(join).toHaveBeenCalledWith("WXYZ");
 });
 

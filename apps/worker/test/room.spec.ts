@@ -6,8 +6,16 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ServerMessage, RoomView } from "@kart-party/game";
-import type { KartRoom } from "../src/room.ts";
+import {
+  kartCpuInput,
+  maxRoomPlayers,
+  publicRoomTtlMs,
+  roomProtocolVersion,
+  type RaceSession,
+  type ServerMessage,
+} from "@kart-party/game";
+import { seatReservationMs, type KartRoom } from "../src/room.ts";
+import type { RoomDirectory } from "../src/directory.ts";
 
 type Client = {
   ws: WebSocket;
@@ -32,8 +40,10 @@ async function createRoom(): Promise<string> {
   return body.code;
 }
 
-async function connect(code: string): Promise<Client> {
-  const response = await SELF.fetch(`https://kart.test/api/rooms/${code}/ws`, {
+async function connect(code: string, version?: number): Promise<Client> {
+  const url = new URL(`https://kart.test/api/rooms/${code}/ws`);
+  if (version !== undefined) url.searchParams.set("version", String(version));
+  const response = await SELF.fetch(url, {
     headers: { Upgrade: "websocket" },
   });
   const ws = response.webSocket;
@@ -86,6 +96,46 @@ const roomStub = (code: string) =>
     env.KART_ROOM.idFromName(code),
   );
 
+/** Accelerate the test clock while running the normal shared race reducer. */
+async function driveToResults(stub: ReturnType<typeof roomStub>) {
+  await runInDurableObject(stub, (instance: KartRoom) => {
+    const { session, meta } = instance as unknown as {
+      session: RaceSession;
+      meta: { goAt: number };
+    };
+    const raceId = session.race.raceId;
+    const trackId = session.view(null).trackId;
+    let time = session.race.elapsedMs + 100;
+    for (
+      let sequence = 10;
+      time < 180_000 && !session.race.ended;
+      time += 100, sequence++
+    ) {
+      session.race.drivers.forEach((driver, index) => {
+        if (driver.cpu || driver.status !== "RACING") return;
+        session.input(
+          driver.playerId,
+          {
+            raceId,
+            sequence,
+            ...kartCpuInput(driver, trackId, index === 0 ? 0.9 : 0.78, time, index),
+          },
+          time,
+        );
+      });
+      session.tick(time);
+    }
+    expect(session.race.ended).toBe(true);
+    expect(
+      session.race.drivers
+        .filter((driver) => !driver.cpu)
+        .every((driver) => driver.status === "FINISHED"),
+    ).toBe(true);
+    meta.goAt = Date.now() - time;
+  });
+  await runDurableObjectAlarm(stub);
+}
+
 describe("room API", () => {
   it("creates rooms, describes them and refuses unknown or malformed codes", async () => {
     const code = await createRoom();
@@ -107,6 +157,26 @@ describe("room API", () => {
 });
 
 describe("KartRoom", () => {
+  it("rejects an incompatible protocol before it allocates a seat", async () => {
+    const code = await createRoom();
+    const response = await SELF.fetch(
+      `https://kart.test/api/rooms/${code}/ws?version=${roomProtocolVersion + 1}`,
+      { headers: { Upgrade: "websocket" } },
+    );
+    const ws = response.webSocket!;
+    const closed = new Promise<number>((resolve) =>
+      ws.addEventListener("close", (event) => resolve(event.code)),
+    );
+    ws.accept();
+    expect(await closed).toBe(4007);
+    const current = await connect(code, roomProtocolVersion);
+    current.send({ type: "hello", name: "Ada" });
+    expect(await current.next("welcome")).toMatchObject({
+      protocolVersion: roomProtocolVersion,
+    });
+    expect((await current.next("room")).room.players).toHaveLength(1);
+  });
+
   it("makes the first player host and keeps identity across a reconnect", async () => {
     const code = await createRoom();
     const ada = await join(code, "Ada");
@@ -191,7 +261,7 @@ describe("KartRoom", () => {
     expect(await ada.client.next("error")).toMatchObject({ code: "bad-request" });
   });
 
-  it("runs a race from countdown to results with device finishes", async () => {
+  it("rejects a client finish and persists the crossings timed by the room", async () => {
     const code = await createRoom();
     const ada = await join(code, "Ada");
     const bo = await join(code, "Bo");
@@ -225,11 +295,16 @@ describe("KartRoom", () => {
     ).toBeGreaterThan(0);
     const raceId = countdown.room.raceId!;
 
-    // Jump the clock: pretend GO was five seconds ago, then fire the alarm.
+    // Jump past GO, then fire the alarm.
     const stub = roomStub(code);
+    await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+    await evictDurableObject(stub);
+    await runInDurableObject(stub, async (_instance, state) => {
+      expect(await state.storage.getAlarm()).toBe(countdown.room.goAt);
+    });
     await runInDurableObject(stub, (instance: KartRoom) => {
       const meta = (instance as unknown as { meta: { goAt: number } }).meta;
-      meta.goAt = Date.now() - 20_000;
+      meta.goAt = Date.now() - 1_000;
     });
     await runDurableObjectAlarm(stub);
     await ada.client.next("room", (m) => m.room.phase === "racing");
@@ -244,42 +319,35 @@ describe("KartRoom", () => {
       report: { raceId, elapsedMs: 18_000, lapsMs: [18_000] },
     });
     expect(await ada.client.next("ack", (m) => m.requestId === "f1")).toMatchObject({
-      ok: true,
-    });
-    ada.client.send({
-      type: "finish",
-      requestId: "f2",
-      report: { raceId, elapsedMs: 18_500, lapsMs: [18_500] },
-    });
-    expect(await ada.client.next("ack", (m) => m.requestId === "f2")).toMatchObject({
       ok: false,
     });
-    bo.client.send({
-      type: "finish",
-      requestId: "f3",
-      report: { raceId, elapsedMs: 19_000, lapsMs: [19_000] },
-    });
-    expect(await bo.client.next("ack", (m) => m.requestId === "f3")).toMatchObject({
-      ok: true,
-    });
+    await driveToResults(stub);
     const results = await ada.client.next("room", (m) => m.room.phase === "results");
     const humans = results.room.results!.filter((row) => !row.cpu);
-    expect(humans.map((row) => [row.name, row.timeMs])).toEqual([
-      ["Ada", 18_000],
-      ["Bo", 19_000],
-    ]);
-    const adaRow = (results.room as RoomView).players.find((p) => p.name === "Ada")!;
-    // The CPU may have won outright; a human win is counted only for first place.
-    const cpuFirst = results.room.results![0]!.cpu;
-    expect(adaRow.wins).toBe(cpuFirst ? 0 : 1);
+    expect(humans).toHaveLength(2);
+    expect(humans.every((row) => row.timeMs! > 18_000)).toBe(true);
+    for (const player of results.room.players)
+      expect(player.wins).toBe(
+        results.room.results![0]!.playerId === player.playerId ? 1 : 0,
+      );
 
-    // The race survives the object being evicted and reloaded from storage.
+    // Settlement, wins and lobby expiry survive a restart after the result was saved.
+    await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+    await evictDurableObject(stub);
     await runInDurableObject(stub, (_instance, state) => {
       expect(state.storage.kv.get("race")).toMatchObject({ raceId, ended: true });
     });
+    const back = await join(code, "Ada", ada.welcome.token);
+    expect(back.room.results).toEqual(results.room.results);
+    expect(back.room.players.map((player) => player.wins)).toEqual(
+      results.room.players.map((player) => player.wins),
+    );
+    await runInDurableObject(stub, async (_instance, state) => {
+      expect(await state.storage.getAlarm()).toBeGreaterThan(Date.now());
+    });
 
-    ada.client.send({ type: "lobby", requestId: "back" });
-    expect(await ada.client.next("ack", (m) => m.requestId === "back")).toMatchObject({
+    back.client.send({ type: "lobby", requestId: "back" });
+    expect(await back.client.next("ack", (m) => m.requestId === "back")).toMatchObject({
       ok: true,
     });
     await bo.client.next("room", (m) => m.room.phase === "lobby");
@@ -398,19 +466,11 @@ describe("Grand Prix rooms", () => {
           Date.now() - 1_000;
       });
       await runDurableObjectAlarm(stub);
-      ada.client.send({
-        type: "finish",
-        requestId: `finish-${round}`,
-        report: { raceId: racing.room.raceId!, elapsedMs: 30_000, lapsMs: [30_000] },
-      });
-      // The room settles and broadcasts results before acknowledging the finish.
+      await driveToResults(stub);
       const results = await ada.client.next(
         "room",
         (m) => m.room.phase === "results" && m.room.grandPrix?.round === round,
       );
-      expect(
-        await ada.client.next("ack", (m) => m.requestId === `finish-${round}`),
-      ).toMatchObject({ ok: true });
       expect(results.room.grandPrix).toMatchObject({ cupId: "reverse-cup", total: 3 });
       expect(results.room.grandPrix!.table).toHaveLength(2);
     }
@@ -438,8 +498,6 @@ const raceSettings = {
 } as const;
 
 async function goRacing(code: string, host: Client) {
-  host.send({ type: "settings", requestId: "race-set", settings: raceSettings });
-  await host.next("ack", (m) => m.requestId === "race-set");
   host.send({ type: "start", requestId: "race-go" });
   expect(await host.next("ack", (m) => m.requestId === "race-go")).toMatchObject({
     ok: true,
@@ -511,6 +569,12 @@ describe("online polish", () => {
     const code = await createRoom();
     const ada = await join(code, "Ada");
     const bo = await join(code, "Bo");
+    ada.client.send({
+      type: "settings",
+      requestId: "race-set",
+      settings: raceSettings,
+    });
+    await ada.client.next("ack", (m) => m.requestId === "race-set");
     bo.client.send({ type: "ready", requestId: "r", ready: true });
     await bo.client.next("ack", (m) => m.requestId === "r");
     await goRacing(code, ada.client);
@@ -523,12 +587,103 @@ describe("online polish", () => {
     expect(back.room.phase).toBe("racing");
     const view = await back.client.next("race");
     expect(view.race.selfPlayerId).toBe(bo.welcome.playerId);
-    expect(view.race.rollback).toBeTruthy();
+    expect(view.race.inputCursor).toBeGreaterThanOrEqual(0);
 
     const late = await join(code, "Cy");
     const watching = await late.client.next("race");
     expect(watching.race.selfPlayerId).toBeNull();
     expect(watching.race.participants.map((p) => p.name).sort()).toEqual(["Ada", "Bo"]);
+  });
+
+  it("moves a seat to a returning connection and closes the previous socket", async () => {
+    const code = await createRoom();
+    const first = await join(code, "First tab");
+    const closed = new Promise<number>((resolve) =>
+      first.client.ws.addEventListener("close", (event) => resolve(event.code)),
+    );
+    const second = await join(code, "Second tab", first.welcome.token);
+    expect(await closed).toBe(4006);
+    expect(second.welcome.playerId).toBe(first.welcome.playerId);
+    expect(second.room.hostId).toBe(first.welcome.playerId);
+    expect(second.room.players).toHaveLength(1);
+  });
+
+  it("invalidates ready votes when the setup changes and rejects an older vote", async () => {
+    const code = await createRoom();
+    const host = await join(code, "Ada");
+    const guest = await join(code, "Bo");
+    guest.client.send({
+      type: "ready",
+      requestId: "ready",
+      ready: true,
+      setupVersion: guest.room.setupVersion,
+    });
+    expect(
+      await guest.client.next("ack", (m) => m.requestId === "ready"),
+    ).toMatchObject({ ok: true });
+    host.client.send({ type: "settings", requestId: "change", settings: raceSettings });
+    expect(
+      await host.client.next("ack", (m) => m.requestId === "change"),
+    ).toMatchObject({ ok: true });
+    const updated = await guest.client.next("room", (m) => m.room.setupVersion === 1);
+    expect(updated.room.players.every((row) => !row.ready)).toBe(true);
+    guest.client.send({
+      type: "ready",
+      requestId: "stale",
+      ready: true,
+      setupVersion: 0,
+    });
+    expect(
+      await guest.client.next("ack", (m) => m.requestId === "stale"),
+    ).toMatchObject({
+      ok: false,
+      message: "The race setup changed. Check it and get ready again.",
+    });
+  });
+
+  it("keeps cup rules fixed until the host ends the cup between races", async () => {
+    const code = await createRoom();
+    const host = await join(code, "Ada");
+    const cupSettings = { ...raceSettings, mode: "grandPrix" };
+    host.client.send({ type: "settings", requestId: "cup", settings: cupSettings });
+    await host.client.next("ack", (m) => m.requestId === "cup");
+    await goRacing(code, host.client);
+    host.client.send({
+      type: "retire",
+      requestId: "retire",
+      raceId: (
+        host.client.messages.find(
+          (m) => m.type === "room" && m.room.phase === "racing",
+        ) as Extract<ServerMessage, { type: "room" }>
+      ).room.raceId,
+    });
+    expect(
+      await host.client.next("ack", (m) => m.requestId === "retire"),
+    ).toMatchObject({ ok: true });
+    expect(
+      host.client.messages.find((m) => m.type === "room" && m.room.phase === "results"),
+    ).toMatchObject({
+      room: { results: [{ dnfReason: "retired" }] },
+    });
+    host.client.send({ type: "settings", requestId: "change", settings: raceSettings });
+    expect(
+      await host.client.next("ack", (m) => m.requestId === "change"),
+    ).toMatchObject({
+      ok: false,
+      message: "End the cup before changing its rules.",
+    });
+    host.client.send({ type: "end-cup", requestId: "end" });
+    expect(await host.client.next("ack", (m) => m.requestId === "end")).toMatchObject({
+      ok: true,
+    });
+    host.client.send({
+      type: "settings",
+      requestId: "after-end",
+      settings: raceSettings,
+    });
+    expect(
+      await host.client.next("ack", (m) => m.requestId === "after-end"),
+    ).toMatchObject({ ok: true });
   });
 
   it("lets only the host remove racers, pass the host on and lock the room", async () => {
@@ -625,7 +780,119 @@ describe("online polish", () => {
     ada.client.send({ type: "access", requestId: "open", locked: false, listed: true });
     await ada.client.next("ack", (m) => m.requestId === "open");
     await eventually(async () => (await publicCodes()).includes(code));
+
+    // The directory may still have the old listing when a room is restored.
+    await evictDurableObject(roomStub(code));
+    ada.client.send({
+      type: "access",
+      requestId: "hide",
+      locked: false,
+      listed: false,
+    });
+    await ada.client.next("ack", (m) => m.requestId === "hide");
+    await eventually(async () => !(await publicCodes()).includes(code));
+
+    ada.client.send({ type: "access", requestId: "show", locked: false, listed: true });
+    await ada.client.next("ack", (m) => m.requestId === "show");
+    await eventually(async () => (await publicCodes()).includes(code));
     ada.client.ws.close();
+    await eventually(async () => !(await publicCodes()).includes(code));
+  });
+
+  it("renews an unchanged public lobby without changing its sort timestamp", async () => {
+    const code = await createRoom();
+    const host = await join(code, "Ada");
+    host.client.send({
+      type: "access",
+      requestId: "list",
+      locked: false,
+      listed: true,
+    });
+    await host.client.next("ack", (message) => message.requestId === "list");
+    await eventually(async () => (await publicCodes()).includes(code));
+    const directory = (env.ROOM_DIRECTORY as DurableObjectNamespace<RoomDirectory>).get(
+      env.ROOM_DIRECTORY.idFromName("public"),
+    );
+    const original = (await directory.list(Date.now())).find(
+      (room) => room.code === code,
+    )!;
+    const stub = roomStub(code);
+    for (let renewal = 0; renewal < 2; renewal++) {
+      await runInDurableObject(directory, (_instance, state) => {
+        const rooms =
+          state.storage.kv.get<{ code: string; refreshedAt?: number }[]>("rooms")!;
+        rooms.find((room) => room.code === code)!.refreshedAt =
+          Date.now() - publicRoomTtlMs;
+        state.storage.kv.put("rooms", rooms);
+      });
+      expect(await publicCodes()).not.toContain(code);
+      await runInDurableObject(stub, (instance) => {
+        (instance as unknown as { listingRenewAt: number }).listingRenewAt = Date.now();
+      });
+      await runDurableObjectAlarm(stub);
+      await eventually(async () => (await publicCodes()).includes(code));
+      expect(
+        (await directory.list(Date.now())).find((room) => room.code === code),
+      ).toEqual(original);
+    }
+  });
+
+  it("opens an expired seat to both direct invites and Quick Play", async () => {
+    const code = await createRoom();
+    const host = await join(code, "Ada");
+    const guest = await join(code, "Bo");
+    for (let i = 2; i < maxRoomPlayers; i++) await join(code, `P${i}`);
+    host.client.send({
+      type: "access",
+      requestId: "list",
+      locked: false,
+      listed: true,
+    });
+    await host.client.next("ack", (message) => message.requestId === "list");
+
+    guest.client.ws.close();
+    const reserved = await host.client.next("room", (message) =>
+      message.room.players.some(
+        (player) => player.playerId === guest.welcome.playerId && !player.connected,
+      ),
+    );
+    expect(
+      reserved.room.players.find((player) => player.playerId === guest.welcome.playerId)
+        ?.reservedUntil,
+    ).toBeGreaterThan(reserved.serverNow);
+    const describe = async () =>
+      (await SELF.fetch(`https://kart.test/api/rooms/${code}`)).json();
+    expect(await describe()).toMatchObject({
+      players: maxRoomPlayers - 1,
+      openSeats: 0,
+    });
+    expect(await publicCodes()).not.toContain(code);
+
+    const stub = roomStub(code);
+    await runInDurableObject(stub, (instance) => {
+      const state = instance as unknown as {
+        players: Map<string, { disconnectedAt?: number }>;
+        listingRecheckAt: number;
+      };
+      const now = Date.now();
+      state.players.get(guest.welcome.playerId)!.disconnectedAt =
+        now - seatReservationMs;
+      state.listingRecheckAt = now;
+    });
+    await runDurableObjectAlarm(stub);
+    expect(await describe()).toMatchObject({
+      players: maxRoomPlayers - 1,
+      openSeats: 1,
+    });
+    await eventually(async () => (await publicCodes()).includes(code));
+
+    const replacement = await join(code, "New racer");
+    expect(replacement.room.players).toHaveLength(maxRoomPlayers);
+    expect(
+      replacement.room.players.some(
+        (player) => player.playerId === guest.welcome.playerId,
+      ),
+    ).toBe(false);
     await eventually(async () => !(await publicCodes()).includes(code));
   });
 });

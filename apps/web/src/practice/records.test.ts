@@ -1,5 +1,13 @@
-import { beforeEach, expect, it } from "vitest";
-import { formatRaceTime, readBest, recordBest } from "./records";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { KartGhost } from "@kart-party/game";
+import {
+  formatRaceTime,
+  listTimeTrialBests,
+  readBest,
+  readGhost,
+  recordBest,
+  saveGhost,
+} from "./records";
 
 beforeEach(() => localStorage.clear());
 
@@ -45,4 +53,45 @@ it("tracks the fastest single lap separately, per engine class", () => {
   expect(second.best).toEqual({ timeMs: 90_000, at: 1, bestLapMs: 28_500 });
   expect(readBest({ ...key, speedClass: "150" })).toBeUndefined();
   expect(readBest({ ...key, speedClass: "100" })?.timeMs).toBe(90_000);
+});
+
+it("keeps a clean Time Trial apart from legacy and assisted race bests", () => {
+  const clean = { ...key, mode: "timeTrial" } as const;
+  const assisted = { ...key, mode: "race", cpu: 3, items: "all" } as const;
+  recordBest(key, 80_000, 1);
+  recordBest(assisted, 85_000, 2);
+  expect(recordBest(clean, 90_000, 3).improved).toBe(true);
+  expect(readBest(key)?.timeMs).toBe(80_000);
+  expect(readBest(assisted)?.timeMs).toBe(85_000);
+  expect(readBest({ ...assisted, items: "off" })).toBeUndefined();
+  expect(listTimeTrialBests()).toMatchObject([{ ...clean, best: { timeMs: 90_000 } }]);
+});
+
+it("reads legacy ghosts separately and reports when ghost storage fails", () => {
+  const old: KartGhost = {
+    version: 1,
+    ...key,
+    speedClass: "100",
+    timeMs: 80_000,
+    lapsMs: [26_000, 52_000, 80_000],
+    recordedAt: 1,
+    poses: [0, 0, 0],
+  };
+  localStorage.setItem("kart-party:ghost:harbour-v1:3", JSON.stringify(old));
+  const clean = { ...old, timeMs: 90_000, lapsMs: [30_000, 60_000, 90_000] };
+  expect(readGhost(key)).toEqual(old);
+  const trial = { ...key, mode: "timeTrial" } as const;
+  expect(readGhost(trial)).toBeUndefined();
+  const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("Storage full", "QuotaExceededError");
+  });
+  try {
+    expect(saveGhost(clean)).toBe(false);
+    expect(readGhost(trial)).toBeUndefined();
+  } finally {
+    fail.mockRestore();
+  }
+  expect(saveGhost(clean)).toBe(true);
+  expect(readGhost(trial)).toEqual(clean);
+  expect(readGhost(key)).toEqual(old);
 });

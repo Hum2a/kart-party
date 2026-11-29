@@ -1,12 +1,13 @@
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import { MotionConfig } from "motion/react";
 import { HomePage } from "./home/HomePage";
 import "./app.css";
 import { installAudioLifecycle } from "./audio/mixer";
 import { getSettings, subscribeSettings, useSetting } from "./settings/settings";
 import { installPwa } from "./pwa/install";
+import { AppRecovery } from "./ui/AppRecovery";
 
 // Audio starts on the first tap or key press and pauses while the tab is hidden.
 installAudioLifecycle();
@@ -34,6 +35,7 @@ const RoomPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const KartLab = import.meta.env.DEV ? lazy(() => import("./kart/KartLab")) : null;
 
 function Loading() {
   return (
@@ -45,22 +47,32 @@ function Loading() {
   );
 }
 
+function AppRoutes() {
+  const location = useLocation();
+  return (
+    <AppRecovery key={location.pathname}>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/practice" element={<PracticePage />} />
+          <Route path="/school" element={<DrivingSchool />} />
+          <Route path="/play" element={<PlayPage />} />
+          <Route path="/r/:code" element={<RoomPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          {KartLab ? <Route path="/lab" element={<KartLab />} /> : null}
+          <Route path="*" element={<HomePage />} />
+        </Routes>
+      </Suspense>
+    </AppRecovery>
+  );
+}
+
 function App() {
   const reduce = useSetting((value) => value.motion === "reduce");
   return (
     <MotionConfig reducedMotion={reduce ? "always" : "user"}>
       <BrowserRouter>
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/practice" element={<PracticePage />} />
-            <Route path="/school" element={<DrivingSchool />} />
-            <Route path="/play" element={<PlayPage />} />
-            <Route path="/r/:code" element={<RoomPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<HomePage />} />
-          </Routes>
-        </Suspense>
+        <AppRoutes />
       </BrowserRouter>
     </MotionConfig>
   );

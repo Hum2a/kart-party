@@ -6,9 +6,13 @@ import {
 
 export async function createRoom(
   fetcher: typeof fetch = fetch,
+  listed = false,
 ): Promise<{ ok: true; code: string } | { ok: false; message: string }> {
   try {
-    const response = await fetcher("/api/rooms", { method: "POST" });
+    const response = await fetcher(listed ? "/api/rooms?listed=1" : "/api/rooms", {
+      method: "POST",
+      signal: AbortSignal.timeout(8_000),
+    });
     const body = (await response.json()) as { code?: unknown; message?: unknown };
     const code = roomCodeSchema.safeParse(body.code);
     if (response.ok && code.success) return { ok: true, code: code.data };
@@ -22,12 +26,21 @@ export async function createRoom(
   }
 }
 
-export async function roomExists(code: string, fetcher: typeof fetch = fetch) {
+export type RoomLookup = "found" | "missing" | "unavailable";
+
+export async function lookupRoom(
+  code: string,
+  fetcher: typeof fetch = fetch,
+): Promise<RoomLookup> {
   try {
-    const response = await fetcher(`/api/rooms/${encodeURIComponent(code)}`);
-    return response.ok;
+    const response = await fetcher(`/api/rooms/${encodeURIComponent(code)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.status === 404) return "missing";
+    return response.ok ? "found" : "unavailable";
   } catch {
-    return false;
+    return "unavailable";
   }
 }
 

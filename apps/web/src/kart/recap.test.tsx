@@ -23,6 +23,7 @@ it("does not label an older early ending as a timeout or invent a missing finish
   const race = kartRecapRehearsal("host-ended");
   delete race.recapVersion;
   delete race.endReason;
+  for (const driver of race.drivers) delete driver.dnfReason;
   const snapshot = () =>
     ({
       phase: "reveal",

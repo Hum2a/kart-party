@@ -9,6 +9,11 @@ const maxSamples = 8;
 /** Network paths change when a phone roams. Old samples stop counting. */
 const sampleTtlMs = 5 * 60_000;
 let samples: Sample[] = [];
+const fallbackOffset = Date.now() - performance.now();
+
+export function clientClock(): number {
+  return performance.now() + fallbackOffset;
+}
 
 export function noteServerTime(
   sentAt: number,
@@ -25,8 +30,8 @@ export function noteServerTime(
   ].slice(-maxSamples);
 }
 
-/** Milliseconds to add to `Date.now()` to read the room's clock, once measured. */
-export function serverOffset(now = Date.now()): number | undefined {
+/** Milliseconds to add to the local monotonic clock, once measured. */
+export function serverOffset(now = clientClock()): number | undefined {
   const fresh = samples.filter((sample) => now - sample.at <= sampleTtlMs);
   if (fresh.length === 0) {
     return undefined;
@@ -39,12 +44,17 @@ export function serverOffset(now = Date.now()): number | undefined {
  * samples, so one slow or one lucky ping does not swing it. Undefined until
  * measured.
  */
-export function serverRoundTrip(now = Date.now()): number | undefined {
+export function serverRoundTrip(now = clientClock()): number | undefined {
   const fresh = samples
     .filter((sample) => now - sample.at <= sampleTtlMs)
     .map((sample) => sample.rtt)
     .sort((a, b) => a - b);
   return fresh.length ? fresh[Math.floor(fresh.length / 2)] : undefined;
+}
+
+export function serverTime(): number {
+  const now = clientClock();
+  return now + (serverOffset(now) ?? 0);
 }
 
 /** Answer phases whose deadline the phone can check before it sends. */
@@ -58,7 +68,7 @@ export function deadlinePassed(
   snapshot:
     | { phase: string; paused: boolean; held: boolean; deadlineAt: number | null }
     | undefined,
-  now = Date.now(),
+  now = clientClock(),
 ): boolean {
   if (
     !snapshot ||

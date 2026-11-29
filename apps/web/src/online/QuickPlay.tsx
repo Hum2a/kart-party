@@ -6,7 +6,7 @@ import {
   maxRoomPlayers,
   type PublicRoom,
 } from "@kart-party/game";
-import { Button } from "../ui/primitives";
+import { Button, Segmented } from "../ui/primitives";
 import { listPublicRooms } from "../api/rooms";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 
@@ -19,6 +19,9 @@ const phaseWords: Record<PublicRoom["phase"], string> = {
   countdown: "Starting",
   racing: "Racing now: watch, then join the next race",
 };
+const watchOnly = ({ phase }: PublicRoom) =>
+  phase === "countdown" || phase === "racing";
+type Filter = "all" | "waiting" | "racing";
 
 /**
  * Rooms whose hosts chose to list them. The list shows codes and numbers
@@ -26,15 +29,26 @@ const phaseWords: Record<PublicRoom["phase"], string> = {
  */
 export function QuickPlay({
   onJoin,
+  onCreate,
+  creating = false,
+  disabled = false,
   fetcher,
 }: {
   onJoin: (code: string) => void;
+  onCreate?: () => void;
+  creating?: boolean;
+  disabled?: boolean;
   fetcher?: typeof fetch;
 }) {
   const reduced = usePrefersReducedMotion();
   const [rooms, setRooms] = useState<PublicRoom[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const shown = (rooms ?? []).filter(
+    (room) =>
+      filter === "all" || (filter === "racing" ? watchOnly(room) : !watchOnly(room)),
+  );
   const refresh = useCallback(async () => {
     setLoading(true);
     const result = await listPublicRooms(fetcher);
@@ -70,12 +84,26 @@ export function QuickPlay({
           : rooms === null
             ? "Looking for open rooms…"
             : rooms.length === 0
-              ? "No open rooms right now. Create one and tick “List on quick play”."
-              : `${rooms.length} open ${rooms.length === 1 ? "room" : "rooms"}`}
+              ? "No open rooms right now."
+              : shown.length === 0
+                ? "No rooms match this filter."
+                : `${shown.length} open ${shown.length === 1 ? "room" : "rooms"}`}
       </p>
+      {rooms?.length ? (
+        <Segmented
+          label="Show rooms"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "waiting", label: "Ready to join" },
+            { value: "racing", label: "Watch a race" },
+          ]}
+        />
+      ) : null}
       <ul className="grid gap-2">
         <AnimatePresence initial={false}>
-          {(rooms ?? []).map((room) => (
+          {shown.map((room) => (
             <motion.li
               key={room.code}
               layout={reduced ? false : "position"}
@@ -91,24 +119,41 @@ export function QuickPlay({
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">
                   {room.mode === "grandPrix"
-                    ? `${kartCup(room.cupId).name} Grand Prix`
+                    ? `${kartCup(room.cupId).name} Grand Prix · ${kartTrackName(room.trackId)}`
                     : kartTrackName(room.trackId)}
                 </span>
                 <span className="block text-sm text-muted">
                   {room.players}/{maxRoomPlayers} racers · {phaseWords[room.phase]}
                 </span>
+                <span className="block text-sm text-muted">
+                  {room.openSeats ?? maxRoomPlayers - room.players} open{" "}
+                  {(room.openSeats ?? maxRoomPlayers - room.players) === 1
+                    ? "seat"
+                    : "seats"}
+                </span>
               </span>
               <Button
                 className="min-h-11 px-5 text-base"
-                aria-label={`Join room ${room.code}`}
+                aria-label={`${watchOnly(room) ? "Watch" : "Join"} room ${room.code}`}
+                disabled={disabled}
                 onClick={() => onJoin(room.code)}
               >
-                Join
+                {watchOnly(room) ? "Watch" : "Join"}
               </Button>
             </motion.li>
           ))}
         </AnimatePresence>
       </ul>
+      {onCreate ? (
+        <Button
+          disabled={disabled || creating}
+          variant="secondary"
+          className="justify-self-start"
+          onClick={onCreate}
+        >
+          {creating ? "Creating…" : "Create a public room"}
+        </Button>
+      ) : null}
     </section>
   );
 }

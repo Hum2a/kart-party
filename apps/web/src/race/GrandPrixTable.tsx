@@ -6,6 +6,7 @@ import {
   type KartCupId,
 } from "@kart-party/game";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
+import { podiumFromTable } from "../kart/podium";
 
 const ordinal = (n: number) => {
   const tens = n % 100;
@@ -120,17 +121,22 @@ export function Podium({
   selfId?: string;
 }) {
   const reduced = usePrefersReducedMotion();
+  const podium = podiumFromTable(table);
+  if (podium.length === 0)
+    return <p className="text-muted">Nobody finished a race in this cup.</p>;
   const steps = [
-    { row: table[1], height: "h-20", label: "2nd" },
-    { row: table[0], height: "h-28", label: "1st" },
-    { row: table[2], height: "h-14", label: "3rd" },
-  ];
+    { place: 2, height: "h-20" },
+    { place: 1, height: "h-28" },
+    { place: 3, height: "h-14" },
+  ] as const;
   return (
     <ol className="grid grid-cols-3 items-end gap-2" aria-label="Podium">
-      {steps.map(({ row, height, label }, i) =>
-        row ? (
+      {steps.map(({ place, height }, i) => {
+        const group = podium.filter((row) => row.place === place);
+        const label = `${group.length > 1 ? "Shared " : ""}${ordinal(place)}`;
+        return group.length ? (
           <motion.li
-            key={row.playerId}
+            key={place}
             className="grid justify-items-center gap-1 text-center"
             initial={{ opacity: 0, y: reduced ? 0 : 30 }}
             animate={{ opacity: 1, y: 0 }}
@@ -145,12 +151,14 @@ export function Podium({
                   }
             }
           >
-            <span
-              className={`text-sm font-bold ${row.playerId === selfId ? "text-highlight" : ""}`}
-            >
-              {row.name}
-            </span>
-            <span className="text-xs text-muted">{row.points} pts</span>
+            {group.map((row) => (
+              <span
+                key={row.playerId}
+                className={`text-sm font-bold ${row.playerId === selfId ? "text-highlight" : ""}`}
+              >
+                {row.name}
+              </span>
+            ))}
             <span
               className={`skin-control grid w-full place-items-center ${height} ${
                 i === 1
@@ -162,9 +170,9 @@ export function Podium({
             </span>
           </motion.li>
         ) : (
-          <li key={label} aria-hidden="true" />
-        ),
-      )}
+          <li key={place} aria-hidden="true" />
+        );
+      })}
     </ol>
   );
 }

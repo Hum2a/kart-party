@@ -1,10 +1,13 @@
 import {
   kartGhostSchema,
+  kartSpeedClasses,
+  kartTrackCatalogue,
   lapDurations,
   type KartGhost,
   type KartLaps,
   type KartSpeedClass,
   type KartTrackId,
+  type RoomSettings,
 } from "@kart-party/game";
 
 /**
@@ -13,20 +16,41 @@ import {
  * so a fast lap in a slow race still counts.
  */
 export type BestRecord = { timeMs: number; at: number; bestLapMs?: number };
+export type PracticeMode = "race" | "grandPrix" | "timeTrial";
 export type RecordKey = {
   trackId: KartTrackId;
   laps: KartLaps;
   speedClass?: KartSpeedClass;
+  /** An omitted mode reads the original mixed-rules records. */
+  mode?: PracticeMode;
+  cpu?: RoomSettings["cpu"];
+  cpuLevel?: RoomSettings["cpuLevel"];
+  items?: RoomSettings["items"];
 };
 
 const storageKey = "kart-party:bests";
 type Store = Record<string, BestRecord>;
 
-/** 100cc keeps the original key, so bests saved before classes still count. */
-const keyOf = ({ trackId, laps, speedClass }: RecordKey) =>
-  speedClass && speedClass !== "100"
-    ? `${trackId}:${laps}:${speedClass}`
-    : `${trackId}:${laps}`;
+// A layout, class or rules change that affects comparison gets a new version.
+const rulesVersion = "rules-v2";
+function keyOf({
+  trackId,
+  laps,
+  speedClass = "100",
+  mode,
+  cpu,
+  cpuLevel,
+  items,
+}: RecordKey) {
+  if (!mode)
+    return speedClass === "100"
+      ? `${trackId}:${laps}`
+      : `${trackId}:${laps}:${speedClass}`;
+  const course = `${rulesVersion}:${mode}:${trackId}:${laps}:${speedClass}`;
+  if (mode === "timeTrial") return course;
+  const opponents = cpu ?? 0;
+  return `${course}:${items ?? "off"}:${opponents}:${opponents ? (cpuLevel ?? "normal") : "none"}`;
+}
 
 const positive = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
@@ -59,11 +83,13 @@ const browserStorage = () => {
   }
 };
 
-function save(storage: Storage | undefined, key: string, value: string) {
+function save(storage: Storage | undefined, key: string, value: string): boolean {
+  if (!storage) return false;
   try {
-    storage?.setItem(key, value);
+    storage.setItem(key, value);
+    return true;
   } catch {
-    // A full or blocked store only means the record is not remembered.
+    return false;
   }
 }
 
@@ -72,6 +98,20 @@ export function readBest(
   storage = browserStorage(),
 ): BestRecord | undefined {
   return load(storage)[keyOf(key)];
+}
+
+/** Comparable trials listed in course, class and lap-count order. */
+export function listTimeTrialBests(storage = browserStorage()) {
+  const store = load(storage);
+  return kartTrackCatalogue.flatMap(({ id: trackId, name }) =>
+    kartSpeedClasses.flatMap((speedClass) =>
+      ([1, 2, 3] as const).flatMap((laps) => {
+        const key = { mode: "timeTrial", trackId, laps, speedClass } as const;
+        const best = store[keyOf(key)];
+        return best ? [{ ...key, name, best }] : [];
+      }),
+    ),
+  );
 }
 
 /** Saves a finished time and its fastest lap where they beat the stored bests. */
@@ -118,13 +158,14 @@ export function readGhost(
   }
 }
 
-export function saveGhost(ghost: KartGhost, storage = browserStorage()) {
-  save(
+export function saveGhost(ghost: KartGhost, storage = browserStorage()): boolean {
+  return save(
     storage,
     ghostKey({
       trackId: ghost.trackId,
       laps: ghost.laps as KartLaps,
       speedClass: ghost.speedClass,
+      mode: "timeTrial",
     }),
     JSON.stringify(ghost),
   );

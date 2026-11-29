@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   RaceSession,
+  roomProtocolVersion,
   clientMessageSchema,
   commandRateLimit,
   countdownMs,
@@ -16,6 +17,7 @@ import {
   kartTickMs,
   maxClientMessageBytes,
   maxRoomPlayers,
+  publicRoomTtlMs,
   raceResults,
   roomCodeSchema,
   takeToken,
@@ -41,6 +43,19 @@ const inputRateLimit: RateLimit = { capacity: 40, refillPerSecond: 25 };
 export const idleRoomMs = 6 * 60 * 60 * 1000;
 /** Save the running race this often; finishes, items and recoveries save at once. */
 const checkpointEveryTicks = 10;
+const listingRenewMs = publicRoomTtlMs / 3;
+export const seatReservationMs = 45_000;
+
+function newRaceMetrics() {
+  return {
+    ticks: 0,
+    worstAlarmLagMs: 0,
+    frames: 0,
+    frameBytes: 0,
+    checkpoints: 0,
+  };
+}
+const utf8 = new TextEncoder();
 
 type Meta = {
   code: string;
@@ -52,6 +67,7 @@ type Meta = {
   goAt?: number;
   raceId?: string;
   raceCount: number;
+  setupVersion?: number;
   results?: RaceResult[];
   /** The Grand Prix in progress or just finished, when the room is in that mode. */
   grandPrix?: GrandPrixState;
@@ -71,6 +87,7 @@ type StoredPlayer = {
   joinedAt: number;
   /** Ready for the next race; cleared when a race starts. */
   ready?: boolean;
+  disconnectedAt?: number;
 };
 type Attachment = { playerId?: string };
 
@@ -102,17 +119,20 @@ export class KartRoom extends DurableObject<Env> {
   private session: RaceSession | undefined;
   private buckets = new Map<string, RateBucket>();
   private ticks = 0;
+  private raceMetrics?: ReturnType<typeof newRaceMetrics>;
   private nextTickAt: number | null = null;
   private emotes = 0;
   /** The last summary sent to the public list, so an unchanged room stays quiet. */
   private listing: string | undefined;
+  private listingRenewAt = Infinity;
+  private listingRecheckAt = Infinity;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => this.load());
   }
 
-  private load() {
+  private async load() {
     const kv = this.ctx.storage.kv;
     this.meta = kv.get<Meta>("meta");
     // Rooms saved before CPU levels and item modes keep working.
@@ -142,6 +162,32 @@ export class KartRoom extends DurableObject<Env> {
     );
     const race = kv.get<KartRace>("race");
     this.session = race ? RaceSession.restore(race) : undefined;
+    const meta = this.meta;
+    if (!meta) return;
+    if (meta.phase !== "countdown" && meta.phase !== "racing") {
+      if ((await this.ctx.storage.getAlarm()) === null) {
+        const now = Date.now();
+        this.syncListing(now);
+        await this.scheduleBetweenRaces(now);
+      }
+      return;
+    }
+    if (!race || race.raceId !== meta.raceId || meta.goAt === undefined) {
+      // A room saved between old, separate writes can still return to its lobby.
+      meta.phase = "lobby";
+      meta.goAt = undefined;
+      meta.raceId = undefined;
+      this.session = undefined;
+      this.ctx.storage.transactionSync(() => {
+        this.saveRace();
+        this.saveMeta();
+      });
+      await this.scheduleBetweenRaces(Date.now());
+      return;
+    }
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(Math.max(Date.now(), meta.goAt));
+    if (this.env.APP_ENV === "production") this.raceMetrics = newRaceMetrics();
   }
 
   private saveMeta() {
@@ -151,12 +197,14 @@ export class KartRoom extends DurableObject<Env> {
     this.ctx.storage.kv.put("players", [...this.players.values()]);
   }
   private saveRace() {
-    if (this.session) this.ctx.storage.kv.put("race", this.session.race);
-    else this.ctx.storage.kv.delete("race");
+    if (this.session) {
+      this.ctx.storage.kv.put("race", this.session.race);
+      if (this.raceMetrics) this.raceMetrics.checkpoints++;
+    } else this.ctx.storage.kv.delete("race");
   }
 
   /** RPC from the Worker: claim this room for a new code. False if it is taken. */
-  async create(code: string, now: number): Promise<boolean> {
+  async create(code: string, now: number, listed = false): Promise<boolean> {
     if (this.meta) return false;
     this.meta = {
       code: roomCodeSchema.parse(code),
@@ -166,6 +214,7 @@ export class KartRoom extends DurableObject<Env> {
       settings: { ...defaultRoomSettings },
       hostId: null,
       raceCount: 0,
+      listed,
     };
     this.saveMeta();
     // A room nobody joins disappears on its own.
@@ -174,9 +223,16 @@ export class KartRoom extends DurableObject<Env> {
   }
 
   /** RPC from the Worker: is there a joinable room behind this code? */
-  async describe(): Promise<{ exists: boolean; players: number; phase?: RoomPhase }> {
+  async describe() {
     if (!this.meta) return { exists: false, players: 0 };
-    return { exists: true, players: this.players.size, phase: this.meta.phase };
+    const connected = this.connectedIds();
+    return {
+      exists: true,
+      players: connected.size,
+      phase: this.meta.phase,
+      locked: Boolean(this.meta.locked),
+      openSeats: this.meta.locked ? 0 : this.availableSeats(connected, Date.now()),
+    };
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -184,6 +240,12 @@ export class KartRoom extends DurableObject<Env> {
     if (request.headers.get("Upgrade") !== "websocket")
       return new Response("Expected a WebSocket", { status: 426 });
     const pair = new WebSocketPair();
+    const version = new URL(request.url).searchParams.get("version") ?? "1";
+    if (version !== String(roomProtocolVersion)) {
+      pair[1].accept();
+      pair[1].close(4007, "Game version changed");
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({} satisfies Attachment);
@@ -194,7 +256,12 @@ export class KartRoom extends DurableObject<Env> {
 
   private send(ws: WebSocket, message: ServerMessage) {
     try {
-      ws.send(JSON.stringify(message));
+      const payload = JSON.stringify(message);
+      ws.send(payload);
+      if (this.raceMetrics && message.type === "race") {
+        this.raceMetrics.frames++;
+        this.raceMetrics.frameBytes += utf8.encode(payload).byteLength;
+      }
     } catch {
       // A closing socket cannot be written; its close handler tidies up.
     }
@@ -299,9 +366,17 @@ export class KartRoom extends DurableObject<Env> {
           this.changeDriver(playerId, message.style, message.paint),
         );
       case "start":
-        return this.ack(ws, message.requestId, await this.start(playerId, now));
+        return this.ack(
+          ws,
+          message.requestId,
+          await this.start(playerId, now, message.setupVersion),
+        );
       case "ready":
-        return this.ack(ws, message.requestId, this.setReady(playerId, message.ready));
+        return this.ack(
+          ws,
+          message.requestId,
+          this.setReady(playerId, message.ready, message.setupVersion),
+        );
       case "access":
         return this.ack(
           ws,
@@ -325,11 +400,27 @@ export class KartRoom extends DurableObject<Env> {
         return;
       case "lobby":
         return this.ack(ws, message.requestId, this.backToLobby(playerId));
+      case "end-cup":
+        return this.ack(ws, message.requestId, this.endCup(playerId));
+      case "retire":
+        return this.ack(
+          ws,
+          message.requestId,
+          this.meta!.phase === "results" && this.session
+            ? this.session.retire(playerId, message.raceId, this.session.race.elapsedMs)
+            : this.raceAction(now, (session, elapsed) =>
+                session.retire(playerId, message.raceId, elapsed),
+              ),
+        );
       case "finish":
         return this.ack(
           ws,
           message.requestId,
-          this.raceAction(now, (session) => session.finish(playerId, message.report)),
+          this.meta!.phase === "results" && this.session
+            ? this.session.finish(playerId, message.report)
+            : this.raceAction(now, (session) =>
+                session.finish(playerId, message.report),
+              ),
         );
       case "item":
         return this.ack(
@@ -378,6 +469,18 @@ export class KartRoom extends DurableObject<Env> {
       (s) => s.ws !== ws && s.playerId === playerId,
     );
     if (stillHere) return;
+    const player = this.players.get(playerId);
+    const now = Date.now();
+    if (player) {
+      player.disconnectedAt = now;
+      player.ready = false;
+      this.savePlayers();
+    }
+    if (this.session && !this.session.race.ended) {
+      this.session.setDisconnected(playerId, true);
+      this.saveRace();
+    }
+    this.meta.lastActiveAt = now;
     if (this.meta.hostId === playerId) {
       const next = [...this.players.values()].find(
         (player) =>
@@ -385,15 +488,12 @@ export class KartRoom extends DurableObject<Env> {
       );
       if (next) {
         this.meta.hostId = next.playerId;
-        this.saveMeta();
       }
     }
-    // The single alarm also drives the race clock, so only an idle room re-arms it here.
-    const idle = this.meta.phase === "lobby" || this.meta.phase === "results";
-    if (idle && this.sockets().every((s) => s.ws === ws || !s.playerId))
-      await this.ctx.storage.setAlarm(Date.now() + idleRoomMs);
+    this.saveMeta();
     this.broadcastRoom();
-    this.syncListing(Date.now(), ws);
+    this.syncListing(now);
+    await this.scheduleBetweenRaces(now);
   }
 
   // ---- intents ----------------------------------------------------------
@@ -403,17 +503,41 @@ export class KartRoom extends DurableObject<Env> {
     message: Extract<ClientMessage, { type: "hello" }>,
     now: number,
   ) {
-    const meta = this.meta!;
-    let player: StoredPlayer | undefined;
-    let token = message.token;
-    if (token) {
-      const hash = await hashToken(token);
-      player = [...this.players.values()].find((p) => p.tokenHash === hash);
+    if (this.attachment(ws).playerId) return;
+    const suppliedHash = message.token ? await hashToken(message.token) : undefined;
+    const findReturningPlayer = () =>
+      suppliedHash
+        ? [...this.players.values()].find((p) => p.tokenHash === suppliedHash)
+        : undefined;
+    let player = findReturningPlayer();
+    let issuedToken = message.token;
+    let tokenHash: string | undefined;
+    if (!player) {
+      issuedToken = randomId(32);
+      tokenHash = await hashToken(issuedToken);
+      // Other guests may have completed their join while hashing.
+      player = findReturningPlayer();
     }
+    const meta = this.meta;
+    if (!meta || ws.readyState !== WebSocket.OPEN || this.attachment(ws).playerId)
+      return;
+    const connected = this.connectedIds();
     if (player) {
+      issuedToken = message.token;
       player.name = message.name;
       if (message.driver) player.driver = message.driver;
       if (message.paint) player.paint = message.paint;
+      delete player.disconnectedAt;
+      if (this.session && !this.session.race.ended) {
+        this.session.setDisconnected(player.playerId, false);
+        this.saveRace();
+      }
+      for (const other of this.sockets()) {
+        if (other.ws === ws || other.playerId !== player.playerId) continue;
+        other.ws.serializeAttachment({} satisfies Attachment);
+        other.ws.close(4006, "Seat resumed elsewhere");
+        this.releaseControls(player.playerId);
+      }
     } else {
       if (meta.locked) {
         this.send(ws, {
@@ -425,21 +549,20 @@ export class KartRoom extends DurableObject<Env> {
         return;
       }
       if (this.players.size >= maxRoomPlayers) {
-        // Make room by forgetting someone who left while the room was in the lobby.
-        const connected = this.connectedIds();
-        const gone = [...this.players.values()].find((p) => !connected.has(p.playerId));
-        if (!gone || meta.phase !== "lobby") {
+        const gone = [...this.players.values()].find(
+          (p) => !connected.has(p.playerId) && this.reservationEnd(p) <= now,
+        );
+        if (!gone) {
           this.send(ws, { type: "error", code: "full", message: "This room is full." });
           ws.close(4000, "Room full");
           return;
         }
         this.players.delete(gone.playerId);
       }
-      token = randomId(32);
       player = {
         playerId: `p-${randomId(12)}`,
         name: message.name,
-        tokenHash: await hashToken(token),
+        tokenHash: tokenHash!,
         driver: message.driver ?? defaultDriverStyle(this.players.size),
         paint: message.paint ?? defaultKartPaint(this.players.size),
         wins: 0,
@@ -447,13 +570,17 @@ export class KartRoom extends DurableObject<Env> {
       };
       this.players.set(player.playerId, player);
     }
-    if (!meta.hostId || !this.connectedIds().has(meta.hostId))
-      meta.hostId = player.playerId;
+    if (!meta.hostId || !connected.has(meta.hostId)) meta.hostId = player.playerId;
     meta.lastActiveAt = now;
     this.savePlayers();
     this.saveMeta();
     ws.serializeAttachment({ playerId: player.playerId } satisfies Attachment);
-    this.send(ws, { type: "welcome", playerId: player.playerId, token: token! });
+    this.send(ws, {
+      type: "welcome",
+      playerId: player.playerId,
+      token: issuedToken!,
+      protocolVersion: roomProtocolVersion,
+    });
     this.broadcastRoom();
     if (this.session && meta.phase !== "lobby") {
       // A racer coming back gets their own view; a late joiner watches.
@@ -467,6 +594,7 @@ export class KartRoom extends DurableObject<Env> {
       });
     }
     this.syncListing(now);
+    await this.scheduleBetweenRaces(now);
   }
 
   private requireHost(playerId: string): { ok: false; message: string } | undefined {
@@ -481,20 +609,54 @@ export class KartRoom extends DurableObject<Env> {
     if (this.meta!.phase !== "lobby" && this.meta!.phase !== "results")
       return { ok: false as const, message: "Change the race between races." };
     const meta = this.meta!;
-    // A new mode or cup starts a fresh Grand Prix; other changes carry on.
+    const changed = (Object.keys(settings) as (keyof RoomSettings)[]).some(
+      (key) => settings[key] !== meta.settings[key],
+    );
+    if (!changed) return { ok: true as const };
+    if (meta.grandPrix && !grandPrixDone(meta.grandPrix))
+      return { ok: false as const, message: "End the cup before changing its rules." };
     if (settings.mode !== meta.settings.mode || settings.cupId !== meta.settings.cupId)
       meta.grandPrix = undefined;
     meta.settings = settings;
+    this.clearReadiness();
     this.saveMeta();
+    this.savePlayers();
     this.broadcastRoom();
     this.syncListing(Date.now());
     return { ok: true as const };
   }
 
-  private setReady(playerId: string, ready: boolean) {
+  private endCup(playerId: string) {
+    const refusal = this.requireHost(playerId);
+    if (refusal) return refusal;
+    const meta = this.meta!;
+    if (meta.phase !== "lobby" && meta.phase !== "results")
+      return { ok: false as const, message: "End the cup between races." };
+    if (!meta.grandPrix || grandPrixDone(meta.grandPrix))
+      return { ok: false as const, message: "There is no cup in progress." };
+    meta.grandPrix = undefined;
+    this.clearReadiness();
+    this.saveMeta();
+    this.savePlayers();
+    this.broadcastRoom();
+    this.syncListing(Date.now());
+    return { ok: true as const };
+  }
+
+  private clearReadiness() {
+    this.meta!.setupVersion = (this.meta!.setupVersion ?? 0) + 1;
+    for (const player of this.players.values()) player.ready = false;
+  }
+
+  private setReady(playerId: string, ready: boolean, setupVersion?: number) {
     const phase = this.meta!.phase;
     if (phase !== "lobby" && phase !== "results")
       return { ok: false as const, message: "Get ready between races." };
+    if (setupVersion !== undefined && setupVersion !== (this.meta!.setupVersion ?? 0))
+      return {
+        ok: false as const,
+        message: "The race setup changed. Check it and get ready again.",
+      };
     this.players.get(playerId)!.ready = ready;
     this.savePlayers();
     this.broadcastRoom();
@@ -509,18 +671,20 @@ export class KartRoom extends DurableObject<Env> {
   ) {
     const refusal = this.requireHost(playerId);
     if (refusal) return refusal;
-    this.meta!.locked = locked;
-    this.meta!.listed = listed;
+    const meta = this.meta!;
+    const wasListed = Boolean(meta.listed);
+    meta.locked = locked;
+    meta.listed = listed;
     this.saveMeta();
     this.broadcastRoom();
-    this.syncListing(now);
+    this.syncListing(now, wasListed);
+    void this.scheduleBetweenRaces(now);
     return { ok: true as const };
   }
 
   /**
-   * Takes a racer off the roster and closes their sockets. A kart already on
-   * the grid stays where it is with its controls released. They may join again
-   * as someone new unless the room is locked.
+   * Takes a racer off the roster and records a retirement for an active kart.
+   * They may join again as someone new while the room is unlocked.
    */
   private kick(playerId: string, targetId: string, now: number) {
     const refusal = this.requireHost(playerId);
@@ -529,7 +693,20 @@ export class KartRoom extends DurableObject<Env> {
       return { ok: false as const, message: "You cannot remove yourself." };
     if (!this.players.delete(targetId))
       return { ok: false as const, message: "That racer has already left." };
-    this.session?.forget(targetId);
+    const meta = this.meta!;
+    if (
+      this.session &&
+      meta.goAt !== undefined &&
+      (meta.phase === "racing" || meta.phase === "countdown")
+    ) {
+      const retired = this.session.retire(
+        targetId,
+        this.session.race.raceId,
+        Math.max(0, now - meta.goAt),
+        "removed",
+      );
+      if (retired.ok) this.saveRace();
+    }
     this.savePlayers();
     for (const { ws, playerId: id } of this.sockets()) {
       if (id !== targetId) continue;
@@ -541,8 +718,11 @@ export class KartRoom extends DurableObject<Env> {
       });
       ws.close(4003, "Removed by the host");
     }
+    if (meta.phase === "racing" && this.session?.race.ended) this.settle(now);
+    else if (this.session) this.broadcastRace(now);
     this.broadcastRoom();
     this.syncListing(now);
+    void this.scheduleBetweenRaces(now);
     return { ok: true as const };
   }
 
@@ -573,12 +753,17 @@ export class KartRoom extends DurableObject<Env> {
     return { ok: true as const };
   }
 
-  private async start(playerId: string, now: number) {
+  private async start(playerId: string, now: number, setupVersion?: number) {
     const refusal = this.requireHost(playerId);
     if (refusal) return refusal;
     const meta = this.meta!;
     if (meta.phase !== "lobby" && meta.phase !== "results")
       return { ok: false as const, message: "A race is already running." };
+    if (setupVersion !== undefined && setupVersion !== (meta.setupVersion ?? 0))
+      return {
+        ok: false as const,
+        message: "The race setup changed. Check it before starting.",
+      };
     const connected = this.connectedIds();
     const racers = [...this.players.values()].filter((p) => connected.has(p.playerId));
     if (racers.length === 0)
@@ -592,7 +777,7 @@ export class KartRoom extends DurableObject<Env> {
             ? "Waiting for 1 racer to get ready."
             : `Waiting for ${waiting} racers to get ready.`,
       };
-    for (const player of this.players.values()) player.ready = false;
+    this.clearReadiness();
     meta.raceCount += 1;
     meta.raceId = `${meta.code}-${meta.raceCount}-${randomId(4)}`;
     meta.goAt = now + countdownMs;
@@ -619,9 +804,12 @@ export class KartRoom extends DurableObject<Env> {
       items: meta.settings.items,
     });
     this.ticks = 0;
-    this.saveRace();
-    this.saveMeta();
-    this.savePlayers();
+    if (this.env.APP_ENV === "production") this.raceMetrics = newRaceMetrics();
+    this.ctx.storage.transactionSync(() => {
+      this.saveRace();
+      this.saveMeta();
+      this.savePlayers();
+    });
     this.nextTickAt = meta.goAt;
     await this.ctx.storage.setAlarm(meta.goAt);
     this.broadcastRoom();
@@ -638,10 +826,14 @@ export class KartRoom extends DurableObject<Env> {
     this.meta!.phase = "lobby";
     this.meta!.goAt = undefined;
     this.session = undefined;
-    this.saveRace();
-    this.saveMeta();
+    this.ctx.storage.transactionSync(() => {
+      this.saveRace();
+      this.saveMeta();
+    });
     this.broadcastRoom();
-    this.syncListing(Date.now());
+    const now = Date.now();
+    this.syncListing(now);
+    void this.scheduleBetweenRaces(now);
     return { ok: true as const };
   }
 
@@ -655,12 +847,19 @@ export class KartRoom extends DurableObject<Env> {
     const meta = this.meta!;
     if (meta.phase !== "racing" || !this.session || meta.goAt === undefined)
       return { ok: false as const, message: "The race is not running." };
+    const finishedBefore = this.session.race.drivers.filter(
+      (driver) => driver.status === "FINISHED",
+    ).length;
     const result = act(this.session, now - meta.goAt);
-    if (result.ok) {
+    if (this.session.race.ended) this.settle(now);
+    else if (
+      result.ok ||
+      this.session.race.drivers.filter((driver) => driver.status === "FINISHED")
+        .length !== finishedBefore
+    ) {
       // Persist before the acknowledgement leaves this object.
       this.saveRace();
-      if (this.session.race.ended) this.settle(now);
-      else this.broadcastRace(now);
+      this.broadcastRace(now);
     }
     return result;
   }
@@ -677,13 +876,33 @@ export class KartRoom extends DurableObject<Env> {
       this.broadcastRoom();
       this.syncListing(now);
     }
+    if (
+      now >= Math.min(this.listingRenewAt, this.listingRecheckAt) ||
+      this.listing === undefined
+    )
+      this.syncListing(now);
     if (meta.phase === "racing" && this.session && meta.goAt !== undefined) {
+      const finishedBefore = this.session.race.drivers.filter(
+        (driver) => driver.status === "FINISHED",
+      ).length;
       const race = this.session.tick(now - meta.goAt);
+      if (this.raceMetrics) {
+        this.raceMetrics.ticks++;
+        this.raceMetrics.worstAlarmLagMs = Math.max(
+          this.raceMetrics.worstAlarmLagMs,
+          now - (this.nextTickAt ?? meta.goAt),
+        );
+      }
       this.ticks += 1;
       if (race.ended) {
         this.settle(now);
       } else {
-        if (this.ticks % checkpointEveryTicks === 0) this.saveRace();
+        if (
+          this.ticks % checkpointEveryTicks === 0 ||
+          race.drivers.filter((driver) => driver.status === "FINISHED").length !==
+            finishedBefore
+        )
+          this.saveRace();
         this.broadcastRace(now);
         const due = this.nextTickAt ?? now;
         const onBeat = due + kartTickMs;
@@ -710,11 +929,13 @@ export class KartRoom extends DurableObject<Env> {
       for (const { ws } of this.sockets()) ws.close(4004, "Room closed");
       return;
     }
-    await this.ctx.storage.setAlarm(Math.max(now, meta.lastActiveAt) + idleRoomMs);
+    this.syncListing(now);
+    await this.scheduleBetweenRaces(now);
   }
 
   private settle(now: number) {
     const meta = this.meta!;
+    if (meta.phase !== "racing") return;
     const race = this.session!.race;
     meta.phase = "results";
     meta.results = raceResults(race);
@@ -727,13 +948,27 @@ export class KartRoom extends DurableObject<Env> {
       if (player) player.wins += 1;
     }
     this.nextTickAt = null;
-    this.saveRace();
-    this.savePlayers();
-    this.saveMeta();
+    this.ctx.storage.transactionSync(() => {
+      this.saveRace();
+      this.savePlayers();
+      this.saveMeta();
+    });
     this.broadcastRace(now);
     this.broadcastRoom();
+    if (this.raceMetrics) {
+      console.info("Race settled", {
+        raceId: race.raceId,
+        trackId: race.trackId,
+        drivers: race.drivers.length,
+        elapsedMs: race.elapsedMs,
+        reason: race.endReason,
+        snapshotBytes: utf8.encode(JSON.stringify(race)).byteLength,
+        ...this.raceMetrics,
+      });
+      this.raceMetrics = undefined;
+    }
     this.syncListing(now);
-    void this.ctx.storage.setAlarm(now + idleRoomMs);
+    void this.scheduleBetweenRaces(now);
   }
 
   // ---- public list ----------------------------------------------------------
@@ -743,51 +978,85 @@ export class KartRoom extends DurableObject<Env> {
     return namespace.get(namespace.idFromName("public"));
   }
 
+  private releaseControls(playerId: string) {
+    if (!this.session || this.session.race.ended) return;
+    this.session.forget(playerId);
+    this.saveRace();
+  }
+
+  private reservationEnd(player: StoredPlayer) {
+    return player.disconnectedAt === undefined
+      ? 0
+      : player.disconnectedAt + seatReservationMs;
+  }
+
+  private availableSeats(connected: Set<string>, now: number) {
+    const occupied = [...this.players.values()].filter(
+      (player) => connected.has(player.playerId) || this.reservationEnd(player) > now,
+    ).length;
+    return maxRoomPlayers - occupied;
+  }
+
+  /** Sharing the race alarm keeps directory renewals and reservation expiry hibernation-safe. */
+  private async scheduleBetweenRaces(now: number) {
+    const meta = this.meta;
+    if (!meta || (meta.phase !== "lobby" && meta.phase !== "results")) return;
+    const reservations = [...this.players.values()]
+      .map((player) => this.reservationEnd(player))
+      .filter((end) => end > now);
+    const expiry =
+      this.connectedIds().size > 0 ? now + idleRoomMs : meta.lastActiveAt + idleRoomMs;
+    await this.ctx.storage.setAlarm(
+      Math.max(now, Math.min(expiry, this.listingRenewAt, ...reservations)),
+    );
+  }
+
   /**
-   * Tells the public list about this room when something it shows changes.
-   * It runs after the room's own state is saved and never delays a reply: the
-   * list is a convenience, not part of the race. `leaving` is a socket that is
-   * closing and must not be counted.
+   * Publish changes promptly and refresh an unchanged listing before it expires.
+   * Directory writes run after room persistence and outside the race's critical path.
    */
-  private syncListing(now: number, leaving?: WebSocket) {
+  private syncListing(now: number, wasListed = false) {
     const meta = this.meta;
     if (!meta) return;
-    const here = new Set(
-      this.sockets().flatMap((s) =>
-        s.playerId && s.ws !== leaving ? [s.playerId] : [],
-      ),
+    const here = this.connectedIds();
+    this.listingRecheckAt = Math.min(
+      ...[...this.players.values()]
+        .map((player) => this.reservationEnd(player))
+        .filter((end) => end > now),
     );
-    const open =
-      meta.listed &&
-      !meta.locked &&
-      here.size > 0 &&
-      this.players.size < maxRoomPlayers;
+    const openSeats = this.availableSeats(here, now);
+    const open = meta.listed && !meta.locked && here.size > 0 && openSeats > 0;
     const summary: PublicRoom | undefined = open
       ? {
           code: meta.code,
           players: here.size,
+          openSeats,
           phase: meta.phase,
           mode: meta.settings.mode,
-          trackId: meta.settings.trackId,
+          trackId:
+            this.session?.race.trackId ??
+            (meta.grandPrix ? grandPrixNextTrack(meta.grandPrix) : undefined) ??
+            meta.settings.trackId,
           cupId: meta.settings.cupId,
           updatedAt: now,
         }
       : undefined;
     const key = summary ? JSON.stringify({ ...summary, updatedAt: 0 }) : "";
     // After a restart `listing` is unknown, so the first change always reports.
-    if (this.listing !== undefined && key === this.listing) return;
+    if (key === this.listing && now < this.listingRenewAt) return;
     const was = this.listing;
     this.listing = key;
+    this.listingRenewAt = summary ? now + listingRenewMs : Infinity;
     const call = summary
       ? this.directory().upsert(summary)
-      : was === "" || (was === undefined && !meta.listed)
+      : was === "" || (was === undefined && !meta.listed && !wasListed)
         ? undefined
         : this.directory().remove(meta.code, now);
     if (call)
       this.ctx.waitUntil(
         call.catch(() => {
-          // Report again on the next change.
-          this.listing = undefined;
+          // Retry at the next scheduled turn without writing once per race tick.
+          if (this.listing === key) this.listingRenewAt = now + listingRenewMs;
         }),
       );
   }
@@ -805,16 +1074,21 @@ export class KartRoom extends DurableObject<Env> {
       selfId,
       locked: Boolean(meta.locked),
       listed: Boolean(meta.listed),
+      setupVersion: meta.setupVersion ?? 0,
       players: [...this.players.values()]
         .sort((a, b) => a.joinedAt - b.joinedAt)
-        .map((p) => ({
-          playerId: p.playerId,
-          name: p.name,
-          driver: { style: p.driver, ...(p.paint ? { paint: p.paint } : {}) },
-          connected: connected.has(p.playerId),
-          ready: Boolean(p.ready),
-          wins: p.wins,
-        })),
+        .map((p) => {
+          const reservedUntil = this.reservationEnd(p);
+          return {
+            playerId: p.playerId,
+            name: p.name,
+            driver: { style: p.driver, ...(p.paint ? { paint: p.paint } : {}) },
+            connected: connected.has(p.playerId),
+            ready: Boolean(p.ready),
+            ...(reservedUntil > 0 ? { reservedUntil } : {}),
+            wins: p.wins,
+          };
+        }),
       ...(meta.goAt !== undefined && meta.phase !== "lobby" ? { goAt: meta.goAt } : {}),
       ...(meta.raceId && meta.phase !== "lobby" ? { raceId: meta.raceId } : {}),
       ...(meta.results ? { results: meta.results } : {}),

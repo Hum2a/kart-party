@@ -38,24 +38,24 @@ Status key:
 | K04 | Hop, lean and slip pose                        | Done                                                                                                  | done  |
 | K05 | Drift charge, three boost tiers                | Done, room-authoritative                                                                              | done  |
 | K06 | Chase camera with boost response               | Done                                                                                                  | done  |
-| K07 | Dirt and tyre dust                             | Built; switch on                                                                                      | 1     |
-| K08 | Exhaust smoke                                  | Built; switch on                                                                                      | 1     |
-| K09 | Drift sparks and glow bursts                   | Sparks done; glow bursts built                                                                        | 1     |
-| K10 | Rear-wheel glow                                | Built; switch on                                                                                      | 1     |
-| K11 | Drift arcs                                     | Built; switch on                                                                                      | 1     |
-| K12 | Boost trails                                   | Built; switch on                                                                                      | 1     |
-| K13 | Boost flames                                   | Built; switch on                                                                                      | 1     |
+| K07 | Dirt and tyre dust                             | Done, quality-scaled                                                                                  | done  |
+| K08 | Exhaust smoke                                  | Done, quality-scaled                                                                                  | done  |
+| K09 | Drift sparks and glow bursts                   | Done, quality-scaled                                                                                  | done  |
+| K10 | Rear-wheel glow                                | Done, quality-scaled                                                                                  | done  |
+| K11 | Drift arcs                                     | Done, quality-scaled                                                                                  | done  |
+| K12 | Boost trails                                   | Done, quality-scaled                                                                                  | done  |
+| K13 | Boost flames                                   | Done, quality-scaled                                                                                  | done  |
 | K14 | Skid marks                                     | Done: pooled, surface-aligned marks from drifting rear wheels that fade after 4 s                     | done  |
-| K15 | Confetti                                       | Built; switch on for finishes and podium                                                              | 1     |
+| K15 | Confetti                                       | Done for finishes and podium                                                                          | done  |
 | K16 | Shared VFX emitter                             | Done (bounded, pooled)                                                                                | done  |
 | K17 | VFX authoring bench                            | Planned as a dev-only page                                                                            | 7     |
-| K18 | Gradient sky, sun, horizon                     | Built in the look presets; switch on                                                                  | 1     |
-| K19 | Environment lighting                           | Built in the look presets; switch on                                                                  | 1     |
+| K18 | Gradient sky, sun, horizon                     | Done in the daylight look                                                                             | done  |
+| K19 | Environment lighting                           | Done in the daylight look                                                                             | done  |
 | K20 | Following shadows                              | Done: a soft disc under every kart, one draw call; Auto turns it off at low detail                    | done  |
-| K21 | Colour grading                                 | Built; switch on                                                                                      | 1     |
-| K22 | Boost wind lines, chromatic response           | Built; switch on at higher graphics                                                                   | 1     |
+| K21 | Colour grading                                 | Done in the daylight look                                                                             | done  |
+| K22 | Boost wind lines, chromatic response           | Done at higher graphics settings                                                                      | done  |
 | K23 | Lens dirt                                      | Built; off by default                                                                                 | 1     |
-| K24 | Bloom                                          | Built; quality-gated                                                                                  | 1     |
+| K24 | Bloom                                          | Done, quality-gated                                                                                   | done  |
 | K25 | AO and tilt-shift                              | Built; off by default                                                                                 | 1     |
 | K26 | Static scenery collision                       | Done (swept walls)                                                                                    | done  |
 | K27 | Collision bounce and stun                      | Done (bounce profile)                                                                                 | done  |
@@ -72,10 +72,10 @@ Status key:
 | K38 | Multiplayer with visible opponents             | Done (rooms of 8, nearby karts)                                                                       | done  |
 | K39 | Spectator cameras                              | Done: late joiners and finished racers follow any kart in 3D, or watch an overview                    | done  |
 | K40 | Item boxes, turbo, shield, oil                 | Done                                                                                                  | done  |
-| K41 | Tennis-ball projectile                         | Built; switch on                                                                                      | 1     |
-| K42 | Bomb                                           | Built; switch on                                                                                      | 1     |
-| K43 | Homing projectile                              | Built (Homing bolt); switch on                                                                        | 1     |
-| K44 | Treats                                         | Built (Treats boost); switch on                                                                       | 1     |
+| K41 | Tennis-ball projectile                         | Done in All items                                                                                     | done  |
+| K42 | Bomb                                           | Done in All items                                                                                     | done  |
+| K43 | Homing projectile                              | Done as Homing bolt in All items                                                                      | done  |
+| K44 | Treats                                         | Done as Treats boost in All items                                                                     | done  |
 | K45 | More tracks                                    | Done: six originals, with shortcuts, an alternate route, boost lanes, jump pads and a bridge          | done  |
 | K46 | Mode menus, tutorial, controls help            | Done: a six-step driving school, and a settings page with key remapping                               | done  |
 | K47 | Sound effects and music                        | Done: synthesised soundtrack (menu, six tracks, podium) and 30 effects, with music and effects volume | done  |
@@ -103,9 +103,9 @@ Status key:
 - **Grand Prix**: three or more races in a row with points (15, 12, 10, 8, 6, 4, 2,
   1), a running table between races and a final podium. Solo against CPUs, and
   online for rooms.
-- **Time trial**: a dedicated mode with a three-lap run, a best-lap split, and a
-  **ghost**. The race is deterministic, so a ghost is just your input log replayed
-  through the same reducer. The best ghost per track is kept in this browser.
+- **Time trial**: race against your best run and compare lap splits. A local ghost
+  stores sampled position and heading, and playback interpolates the samples.
+  Ghosts are kept in the browser.
 - **Engine classes**: 50, 100 and 150 speed classes that scale top speed and CPU pace.
 
 ### Phase 3: sound (done)
@@ -126,10 +126,8 @@ Status key:
 - Room link QR code for phones.
 - An optional public quick-play list of open rooms.
 
-Also fixed in this phase: the room never sent a phone its own kart's rollback seed, so
-the phone could not time its finish and every human ended device-timed races as DNF.
-The seed and a rising race revision are now part of each racer's view, and a race
-loaded from storage skips past revisions phones may already have seen.
+New races use room-authoritative crossings and split times. Active device-timed
+races carried over from older builds can finish under their original timing rules.
 
 ### Phase 5: presentation (done)
 
@@ -144,9 +142,9 @@ loaded from storage skips past revisions phones may already have seen.
 Notes from building it: skid marks were already built and switched on, so this phase
 checked them rather than rebuilding them. Shadows are a soft disc under each kart rather than
 shadow maps, which keeps them to one draw call for a full field of 80. The podium is a small
-scene of its own, loaded with the results. The offline worker is generated at build time
-from the build's own file list, and pages load from the network first, so an online visit
-always gets the latest version.
+scene of its own, loaded with the results. The offline worker generates a cache for
+each build. An update waits until the previous build's game tabs close, so an active
+race can continue to use its original assets.
 
 ### Phase 6: content (done)
 
@@ -164,17 +162,10 @@ it. Branch progress eases in from the main road so the existing lap gates accept
 unchanged. Unlocks are kept on the device, as there are no accounts. Two more cups and a
 six-race Grand Tour use the new tracks.
 
-Found while testing, and fixed straight after: in phone-timed races the room stepped its
-own copy of each kart from controls sent about ten times a second, while the phone
-simulates every change, so the copies drifted apart and the room's copy could get stuck on
-a barrier (the sector and wrong-way messages, item pickups and what other racers see
-followed it). The phone now sends its pose with its controls, and the room adopts it when
-it is believable (see the architecture notes).
-
 ### Phase 7: depth and tooling
 
 - Kart-to-kart bumping with a weight stat, room-authoritative and deterministic.
 - Global time-trial leaderboards per track, checked against plausible lap times and
   replayed from the submitted ghost before acceptance.
 - Dev-only VFX bench (K17) and physics and collision overlays (K50).
-- Local stats and achievements: races, wins, drifts, items landed and best times.
+- The garage tracks local results and unlocks. See the [improvement plan](improvement-plan.md) for remaining playtests and progression work.

@@ -4,6 +4,7 @@ import { keysText, type KeyBindings } from "../settings/settings";
 export const schoolSteps = [
   "accelerate",
   "steer",
+  "brake",
   "drift",
   "boost",
   "item",
@@ -14,6 +15,7 @@ export type SchoolStep = (typeof schoolSteps)[number];
 export const schoolTitle: Record<SchoolStep, string> = {
   accelerate: "Accelerate",
   steer: "Steer",
+  brake: "Brake and reverse",
   drift: "Drift",
   boost: "Boost",
   item: "Use an item",
@@ -25,6 +27,8 @@ export type SchoolSample = {
   speed: number;
   /** The steering this device is sending, -1 to 1. */
   steer: number;
+  braking?: boolean;
+  reversing?: boolean;
   driftLevel: number;
   boosting: boolean;
   itemHeld: boolean;
@@ -41,6 +45,7 @@ export type SchoolProgress = {
   fastMs: number;
   steeredLeft: boolean;
   steeredRight: boolean;
+  brakedFromSpeed: boolean;
 };
 
 export const schoolStart: SchoolProgress = {
@@ -48,6 +53,7 @@ export const schoolStart: SchoolProgress = {
   fastMs: 0,
   steeredLeft: false,
   steeredRight: false,
+  brakedFromSpeed: false,
 };
 
 /**
@@ -90,6 +96,14 @@ export function advanceSchool(
         ? next(progress)
         : { ...progress, steeredLeft, steeredRight };
     }
+    case "brake": {
+      const brakedFromSpeed =
+        progress.brakedFromSpeed ||
+        (sample.braking === true && !sample.reversing && sample.speed >= 3);
+      return brakedFromSpeed && sample.reversing
+        ? next(progress)
+        : { ...progress, brakedFromSpeed };
+    }
     case "drift":
       return sample.driftLevel >= 1 ? next(progress) : progress;
     case "boost":
@@ -105,40 +119,42 @@ export function advanceSchool(
 export const skipSchoolStep = (progress: SchoolProgress) =>
   schoolDone(progress) ? progress : next(progress);
 
-/** What to do now, in words for keyboard and for touch. */
+export type SchoolControls = "keyboard" | "touch" | "gamepad";
+
+/** What to do now, using the names on the player's selected controls. */
 export function schoolInstruction(
   step: SchoolStep,
   keys: KeyBindings,
-  touch: boolean,
+  controls: SchoolControls,
   itemHeld = false,
 ): string {
   const k = (action: Parameters<typeof keysText>[1]) => keysText(keys, action);
+  const touch = controls === "touch";
+  const gamepad = controls === "gamepad";
   switch (step) {
     case "accelerate":
-      return touch
-        ? "Hold Accelerate, or push the thumb pad up, until you are up to speed."
-        : `Hold ${k("gas")} until you are up to speed.`;
+      return `Hold ${touch ? "Accelerate" : gamepad ? "A (bottom face button)" : k("gas")} until you are up to speed.`;
     case "steer":
-      return touch
-        ? "Slide the steering pad left, then right."
-        : `Steer left with ${k("left")}, then right with ${k("right")}.`;
+      if (touch) return "Slide the steering pad left, then right.";
+      if (gamepad) return "Move the left stick left, then right.";
+      return `Steer left with ${k("left")}, then right with ${k("right")}.`;
+    case "brake": {
+      const brake = touch ? "Brake" : gamepad ? "B (right face button)" : k("brake");
+      return `Build up some speed. Let go of accelerate and hold ${brake} until the kart slows, stops and reverses.`;
+    }
     case "drift":
-      return touch
-        ? "Hold Drift while you turn. Keep holding until the gauge fills its first bar."
-        : `Hold ${k("drift")} while you turn. Keep holding until the gauge fills its first bar.`;
+      return `Hold ${touch ? "Drift" : gamepad ? "the right shoulder or trigger" : k("drift")} while you turn. Keep holding until the gauge fills its first bar.`;
     case "boost":
-      return touch
-        ? "Charge a drift again, then let go of Drift for a boost."
-        : `Charge a drift again, then let go of ${k("drift")} for a boost.`;
+      return `Charge a drift again, then let go of ${touch ? "Drift" : gamepad ? "the shoulder or trigger" : k("drift")} for a boost.`;
     case "item":
       if (!itemHeld)
         return "Drive through one of the floating boxes to pick up an item.";
       return touch
         ? "You have an item. Tap its Use button to fire it."
-        : `You have an item. Press ${k("item")} to use it.`;
+        : `You have an item. Press ${gamepad ? "X (left face button)" : k("item")} to use it.`;
     case "recover":
       return touch
-        ? "Lost or stuck? Tap Back to track to be put back on the road."
-        : `Lost or stuck? Press ${k("recover")} to be put back on the road.`;
+        ? "Lost, stuck or facing the wrong way? Tap Back to track to return to the road."
+        : `Lost, stuck or facing the wrong way? Press ${gamepad ? "Y (top face button)" : k("recover")} to return to the road.`;
   }
 }

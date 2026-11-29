@@ -7,11 +7,13 @@ import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
 import { useSetting } from "../settings/settings";
 import { appVersion } from "../version";
+import { useUpdateReady } from "../pwa/install";
 
 export function HomePage() {
   useMusic("menu");
   const reduced = usePrefersReducedMotion();
   const schoolDone = useSetting((value) => value.schoolDone);
+  const updateReady = useUpdateReady();
   return (
     <main className="mx-auto grid max-w-5xl gap-10 px-4 pb-16 pt-10 sm:pt-16">
       <div className="flex justify-end gap-2">
@@ -42,6 +44,9 @@ export function HomePage() {
           <LinkButton to="/play" className="min-w-44">
             Race friends
           </LinkButton>
+          <LinkButton to="/practice?quick=1" variant="secondary" className="min-w-44">
+            Quick practice
+          </LinkButton>
           <LinkButton to="/practice" variant="secondary" className="min-w-44">
             Practise solo
           </LinkButton>
@@ -51,15 +56,22 @@ export function HomePage() {
         </div>
         {schoolDone ? null : (
           <p className="text-muted">
-            New here? The driving school teaches drifting, boosts and items in six short
-            steps.
+            New here? Learn braking, drifting, boosts and items in short driving school
+            exercises.
           </p>
         )}
       </motion.header>
 
+      {updateReady ? (
+        <p role="status" className="panel p-4 text-muted">
+          A Kart Party update is ready. Close all open game tabs and app windows, then
+          reopen the game to install it.
+        </p>
+      ) : null}
+
       <section aria-labelledby="tracks-heading" className="grid gap-4">
         <h2 id="tracks-heading" className="wordmark text-2xl">
-          Three tracks
+          {kartTrackCatalogue.length} tracks
         </h2>
         <ul className="grid gap-4 sm:grid-cols-3">
           {kartTrackCatalogue.map((track, i) => (

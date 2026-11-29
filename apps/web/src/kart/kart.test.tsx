@@ -68,7 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 for (const item of ["tennis", "bomb", "homing", "treat"] as const)
-  it(`uses the phone's version3 ${item} slot and retains pedal control while awaiting acceptance`, async () => {
+  it(`uses the phone's version3 ${item} slot and retains pedal control while awaiting acceptance`, () => {
     const saved = createKartRace("expanded-ui", [{ playerId: "mine", name: "Amina" }], {
       itemRules: { version: 2, allowed: [item] },
     });
@@ -83,21 +83,18 @@ for (const item of ["tennis", "bomb", "homing", "treat"] as const)
     } as unknown as LobbySnapshot;
     const use = vi.fn();
     const view = render(
-      <GuestKart snapshot={snapshot} onInput={vi.fn()} onUseItem={use} />,
-    );
-    await waitFor(() =>
-      expect(
-        (
-          screen.getByRole("button", {
-            name: "Accelerate",
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(false),
+      <GuestKart snapshot={snapshot} onInput={vi.fn()} onUseItem={use} initialMap />,
     );
     fireEvent.click(screen.getByRole("button", { name: `Use ${kartItemNames[item]}` }));
     expect(use).toHaveBeenCalledWith("expanded-ui");
     view.rerender(
-      <GuestKart snapshot={snapshot} onInput={vi.fn()} onUseItem={use} itemPending />,
+      <GuestKart
+        snapshot={snapshot}
+        onInput={vi.fn()}
+        onUseItem={use}
+        initialMap
+        itemPending
+      />,
     );
     expect(
       (screen.getByRole("button", { name: "Using…" }) as HTMLButtonElement).disabled,

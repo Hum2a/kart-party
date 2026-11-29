@@ -11,6 +11,8 @@ import {
 import {
   kartInputGapMs,
   kartInputSchema,
+  kartLimitMs,
+  kartNeutral,
   type KartRaceView,
   type KartTrackId,
   type KartLaps,
@@ -21,6 +23,7 @@ import type { KartSpeedClass } from "./kart/kart-driving.ts";
 import { kartItemSchema, type KartItem } from "./kart/kart-powers.ts";
 import type { KartItemRules } from "./kart/kart-item-rules.ts";
 import type { RaceResult } from "./protocol.ts";
+import type { KartRetirement } from "./kart/kart-recap.ts";
 
 /** After the first racer crosses the line, everyone else has this long to finish. */
 export const finishGraceMs = 30_000;
@@ -61,7 +64,7 @@ export type SessionResult = { ok: true } | { ok: false; message: string };
 /**
  * One race, driven by injected race time (milliseconds since GO). Both the
  * online room and offline practice run a race through this class, so the two
- * modes share every rule: input pacing, device finishes, items and recovery.
+ * modes share input pacing, checkpoint timing, items and recovery.
  *
  * The race itself is plain JSON and is the only durable state. Queued controls
  * live in memory and are folded into the race on the next tick; a restart
@@ -110,8 +113,6 @@ export class RaceSession {
     });
     // The first throttle after GO can earn a start boost.
     race.launchVersion = 1;
-    // Each device times its own finish; the session still owns membership and places.
-    race.timingMode = "device-v1";
     race.opponentsEnabled = true;
     race.recapVersion = 1;
     // Effects and the daylight look are on; each device still scales them to its graphics tier.
@@ -142,6 +143,10 @@ export class RaceSession {
       !Number.isFinite(elapsedMs)
     )
       return false;
+    const previouslyApplied = this.race.drivers.find(
+      (driver) => driver.playerId === playerId,
+    )!;
+    if (parsed.data.sequence <= previouslyApplied.sequence) return false;
     const previous = this.queues.get(playerId);
     if (
       previous &&
@@ -165,28 +170,58 @@ export class RaceSession {
   tick(elapsedMs: number): KartRace {
     const pending = [...this.queues.values()].flatMap((queue) => queue.pending);
     for (const queue of this.queues.values()) queue.pending = [];
-    let next = reduceKartTimeline(this.race, pending, elapsedMs);
-    const first = next.drivers
-      .filter((driver) => !driver.cpu && driver.status === "FINISHED")
-      .map((driver) => driver.lapTimeMs ?? Infinity)
-      .reduce((a, b) => Math.min(a, b), Infinity);
+    let next = reduceKartTimeline(
+      this.race,
+      pending,
+      Math.min(elapsedMs, this.finishDeadline(this.race) ?? Infinity),
+    );
+    const deadline = this.finishDeadline(next);
+    // A delayed tick can span both the first crossing and its finish window.
+    // Replay that interval only up to the newly established deadline.
     if (
-      !next.ended &&
-      Number.isFinite(first) &&
-      next.elapsedMs >= first + finishGraceMs
+      deadline !== undefined &&
+      next.elapsedMs > deadline &&
+      deadline >= this.race.elapsedMs
     )
-      next = reduceKart(next, { type: "end" });
+      next = reduceKartTimeline(this.race, pending, deadline);
+    if (!next.ended && deadline !== undefined && next.elapsedMs >= deadline)
+      next = reduceKart(next, { type: "end", reason: "finish-window" });
     this.commit(next);
     return next;
   }
 
-  /** A device-timed finish. The session checks identity, race and lap count. */
+  private finishDeadline(race: KartRace): number | undefined {
+    const first = race.drivers.reduce(
+      (earliest, driver) =>
+        !driver.cpu && driver.status === "FINISHED"
+          ? Math.min(earliest, driver.lapTimeMs ?? Infinity)
+          : earliest,
+      Infinity,
+    );
+    const deadline = first + finishGraceMs;
+    return deadline < (race.timeLimitMs ?? kartLimitMs) ? deadline : undefined;
+  }
+
+  /** Compatibility for device-timed races saved before shared timing. */
   finish(playerId: string, raw: unknown): SessionResult {
     const report = kartFinishSchema.safeParse(raw);
     if (!report.success)
       return { ok: false, message: "Invalid finish time or lap splits." };
-    if (this.race.ended || report.data.raceId !== this.race.raceId)
+    if (report.data.raceId !== this.race.raceId)
       return { ok: false, message: "That race has already ended." };
+    if (this.race.timingMode !== "device-v1")
+      return { ok: false, message: "The race clock records your finish at the line." };
+    const driver = this.race.drivers.find(
+      (candidate) => candidate.playerId === playerId,
+    );
+    if (
+      driver?.status === "FINISHED" &&
+      driver.lapTimeMs === report.data.elapsedMs &&
+      driver.lapTimes?.every((time, index) => time === report.data.lapsMs[index]) &&
+      driver.lapTimes.length === report.data.lapsMs.length
+    )
+      return { ok: true };
+    if (this.race.ended) return { ok: false, message: "That race has already ended." };
     const next = reduceKart(this.race, {
       type: "device-finish",
       playerId,
@@ -225,6 +260,27 @@ export class RaceSession {
     return { ok: true };
   }
 
+  retire(
+    playerId: string,
+    raceId: string,
+    elapsedMs: number,
+    reason: KartRetirement = "retired",
+  ): SessionResult {
+    if (raceId !== this.race.raceId)
+      return { ok: false, message: "That race has already ended." };
+    const driver = this.race.drivers.find((row) => row.playerId === playerId);
+    if (driver?.status === "DNF" && driver.dnfReason === reason) return { ok: true };
+    if (!this.racing(playerId))
+      return { ok: false, message: "Only a driver in this race can retire." };
+    this.tick(elapsedMs);
+    const next = reduceKart(this.race, { type: "retire", playerId, reason });
+    if (next === this.race)
+      return { ok: false, message: "Your result has already been recorded." };
+    this.commit(next);
+    this.queues.delete(playerId);
+    return { ok: true };
+  }
+
   /** Freeze every kart, for example when the race is abandoned. */
   end(): KartRace {
     this.commit(reduceKart(this.race, { type: "end" }));
@@ -234,21 +290,43 @@ export class RaceSession {
 
   forget(playerId: string): void {
     this.queues.delete(playerId);
+    const driver = this.race.drivers.find(
+      (candidate) => candidate.playerId === playerId,
+    );
+    if (driver?.status === "RACING") {
+      driver.input = { ...kartNeutral };
+      driver.inputUntil = this.race.elapsedMs;
+    }
+  }
+
+  setDisconnected(playerId: string, disconnected: boolean): void {
+    const driver = this.race.drivers.find((row) => row.playerId === playerId);
+    if (!driver || driver.status !== "RACING") return;
+    driver.disconnected = disconnected;
+    if (disconnected) this.forget(playerId);
   }
 
   view(selfPlayerId: string | null): KartRaceView {
-    return projectKartRace(this.race, selfPlayerId, 0);
+    const view = projectKartRace(this.race, selfPlayerId, 0);
+    const deadline = this.finishDeadline(this.race);
+    return deadline === undefined ? view : { ...view, finishDeadlineMs: deadline };
   }
 }
 
 /** Final places for the results screen: humans and CPU racers, in finishing order. */
 export function raceResults(race: KartRace): RaceResult[] {
-  return kartStandings(race, 0).map((row) => ({
-    playerId: row.playerId,
-    name: row.name,
-    place: row.place,
-    timeMs:
-      row.finished && typeof row.timeMs === "number" ? Math.round(row.timeMs) : null,
-    cpu: Boolean(row.cpu),
-  }));
+  const drivers = new Map(race.drivers.map((driver) => [driver.playerId, driver]));
+  return kartStandings(race, 0).map((row) => {
+    const driver = drivers.get(row.playerId)!;
+    return {
+      playerId: row.playerId,
+      name: row.name,
+      place: row.place,
+      timeMs:
+        row.finished && typeof row.timeMs === "number" ? Math.round(row.timeMs) : null,
+      cpu: Boolean(row.cpu),
+      ...(driver.dnfReason ? { dnfReason: driver.dnfReason } : {}),
+      ...(driver.lapTimes?.length ? { lapsMs: [...driver.lapTimes] } : {}),
+    };
+  });
 }

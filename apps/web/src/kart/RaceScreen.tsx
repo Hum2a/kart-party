@@ -25,6 +25,8 @@ import { useRaceFeedback } from "./useRaceFeedback";
 import { ordinal, raceLaps } from "./race-callouts";
 import "./race-hud.css";
 import { SoundSettings } from "../audio/SoundSettings";
+import { dnfReasonLabel } from "../race/result-copy";
+import { serverRoundTrip } from "../live/server-clock";
 
 const lapWords = (laps: number) => (laps === 1 ? "ONE LAP" : `${laps} LAPS`);
 const windowWords = (ms: number) =>
@@ -45,6 +47,8 @@ export function RaceScreen({
   recoveryPending = false,
   recoveryNotice = "",
   footer,
+  initialMap,
+  driveSettings,
 }: {
   stage: RaceStage;
   race: KartRaceView | undefined;
@@ -60,10 +64,17 @@ export function RaceScreen({
   recoveryNotice?: string;
   /** Shown under the finish card, for example a results or rematch button. */
   footer?: ReactNode;
+  initialMap?: boolean;
+  driveSettings?: ReactNode;
 }) {
   const reduced = usePrefersReducedMotion();
   const paused = Boolean(stage.paused);
   const timeLimitMs = race?.timeLimitMs ?? 45_000;
+  const finishWindow = race?.finishDeadlineMs;
+  const finishWindowSeconds =
+    finishWindow === undefined
+      ? undefined
+      : Math.max(0, Math.ceil((finishWindow - (race?.elapsedMs ?? 0)) / 1000));
   // A party race runs until everyone finishes, so it counts up, not down.
   const openRace = isOpenKartRace({ timeLimitMs });
   const self = race?.participants.find((d) => d.playerId === race.selfPlayerId);
@@ -122,12 +133,17 @@ export function RaceScreen({
     onInput ? sendInput : undefined,
   );
   useEffect(() => {
-    if (race?.timingMode !== "device-v1" || !hasInput) return;
+    if (!race || !hasInput) return;
     const now = performance.now();
-    prediction.running(stage.phase === "racing" && !paused, now);
-    prediction.server(race, now, 0);
+    const running =
+      stage.phase === "racing" &&
+      !paused &&
+      !race.ended &&
+      !localFinish &&
+      Boolean(self?.status === "RACING");
+    prediction.running(running, now);
+    prediction.server(race, now, serverRoundTrip() ?? 0);
     let frame = 0;
-    const running = stage.phase === "racing" && !paused && !race.ended && !localFinish;
     const tick = () => {
       if (document.hidden || !running) return;
       prediction.pose(performance.now());
@@ -153,7 +169,7 @@ export function RaceScreen({
       window.removeEventListener("blur", release);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [race, stage.phase, paused, prediction, hasInput, localFinish]);
+  }, [race, stage.phase, paused, prediction, hasInput, localFinish, self?.status]);
   const laps = raceLaps(race);
   const [soundAsked, setSoundAsked] = useState(false);
   const feedback = useRaceFeedback(race, { open: driveOpen && !recoveryPending });
@@ -210,8 +226,8 @@ export function RaceScreen({
               ? "Preparing your driving view — choose Map view to drive now"
               : layout === "grid"
                 ? self?.gridPosition
-                  ? `Grid slot ${self.gridPosition}${race?.participantCount ? ` of ${race.participantCount}` : ""} · hold accelerate and steer right on GO for a rocket start`
-                  : "Hold accelerate and steer right on GO for a rocket start"
+                  ? `Grid slot ${self.gridPosition}${race?.participantCount ? ` of ${race.participantCount}` : ""} · press accelerate when GO appears for a rocket start`
+                  : "Press accelerate when GO appears for a rocket start"
                 : "";
   const instruction =
     localFinish && !complete
@@ -223,7 +239,7 @@ export function RaceScreen({
           : race?.ended || complete
             ? "Race complete — results are on their way"
             : stage.phase !== "racing" && !rehearsal
-              ? "Accelerate right on GO for a rocket start."
+              ? "Press accelerate when GO appears for a rocket start."
               : race && !self
                 ? "You’re watching this race. You’ll join the next one."
                 : "Accelerate and follow the circuit.";
@@ -339,9 +355,11 @@ export function RaceScreen({
                   ? self.status === "FINISHED"
                     ? `Position ${place ?? "—"}`
                     : `${Math.round(self.progress * 100)}% of the ${laps > 1 ? "race" : "lap"}`
-                  : openRace
-                    ? `Race time ${((race?.elapsedMs ?? 0) / 1000).toFixed(1)}s`
-                    : `${Math.max(0, (timeLimitMs - (race?.elapsedMs ?? 0)) / 1000).toFixed(1)}s left`}
+                  : finishWindowSeconds !== undefined
+                    ? `Finish window · ${finishWindowSeconds}s left`
+                    : openRace
+                      ? `Race time ${((race?.elapsedMs ?? 0) / 1000).toFixed(1)}s`
+                      : `${Math.max(0, (timeLimitMs - (race?.elapsedMs ?? 0)) / 1000).toFixed(1)}s left`}
               </p>
               <p>
                 {complete
@@ -386,6 +404,7 @@ export function RaceScreen({
       ) : null}
       {race && self && !complete ? (
         <KartDriverView
+          initialMap={initialMap}
           key={`view-${race.raceId}`}
           race={race}
           reducedMotion={reduced}
@@ -428,6 +447,7 @@ export function RaceScreen({
             <>
               {contactFeedback.settings}
               <SoundSettings />
+              {driveSettings}
             </>
           }
         />
@@ -467,12 +487,19 @@ export function RaceScreen({
           <p>
             {self.status === "FINISHED"
               ? "You made it. Take your hands off the wheel."
-              : hostEnded
-                ? "This race was ended early. Thanks for driving."
-                : earlyEnded
-                  ? "This race ended before you finished. Thanks for driving."
-                  : "The race time is up. Thanks for driving."}
+              : self.dnfReason
+                ? dnfReasonLabel[self.dnfReason]
+                : hostEnded
+                  ? "This race was ended early. Thanks for driving."
+                  : earlyEnded
+                    ? "This race ended before you finished. Thanks for driving."
+                    : "The race time is up. Thanks for driving."}
           </p>
+          {self.status === "FINISHED" &&
+          !race?.ended &&
+          finishWindowSeconds !== undefined ? (
+            <p>Finish window · {finishWindowSeconds}s left</p>
+          ) : null}
           {footer}
         </motion.div>
       ) : null}

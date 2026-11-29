@@ -36,8 +36,9 @@ if (dirty) {
   process.exit(1);
 }
 
-const current = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
-  .version;
+const current = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version;
 const next = nextVersion(current, bump);
 const tag = `v${next}`;
 

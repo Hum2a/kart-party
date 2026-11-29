@@ -12,6 +12,7 @@ import { beachTrackId, cityTrackId, summitTrackId } from "./kart-track-ids.ts";
 import { polylineTrackLimitMs } from "./kart-route.ts";
 import { kartSettingsSchema } from "./kart-settings.ts";
 import { kartSpectatorSchema } from "./kart-spectator.ts";
+import { kartDnfReasonSchema } from "./kart-recap.ts";
 
 export const kartTrackId = "party-ring-v1" as const;
 export const kartLimitMs = 45_000;
@@ -83,6 +84,7 @@ export const kartDriverSchema = z
     height: z.number().min(0).max(20).optional(),
     wrongWay: z.boolean().default(false),
     status: z.enum(["RACING", "FINISHED", "DNF"]),
+    dnfReason: kartDnfReasonSchema.optional(),
     /** The finish time: the whole race, however many laps. */
     lapTimeMs: z.number().int().nonnegative().nullable(),
     /** Multi-lap races only: the lap this kart is on, and when each lap ended. */
@@ -111,6 +113,7 @@ export const kartRaceSchema = z
       beachTrackId,
     ]),
     timeLimitMs: z.number().int().positive().max(kartMaxLimitMs),
+    finishDeadlineMs: z.number().int().positive().max(kartMaxLimitMs).optional(),
     elapsedMs: z.number().int().min(0).max(kartMaxLimitMs),
     /** Present for races of more than one lap. */
     laps: kartLapsSchema.optional(),

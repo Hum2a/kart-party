@@ -41,11 +41,13 @@ export function KartRecapPanel({
       ? "The host ended the race"
       : recap.reason === "time-limit"
         ? "Race time limit reached"
-        : recap.reason === "all-finished"
-          ? "Every driver finished"
-          : recap.reason === "racing"
-            ? "Accepted sector history — race in progress"
-            : "Race ended";
+        : recap.reason === "finish-window"
+          ? "The finish window closed"
+          : recap.reason === "all-finished"
+            ? "Every driver finished"
+            : recap.reason === "racing"
+              ? "Accepted sector history — race in progress"
+              : "Race ended";
   return (
     <motion.section
       className="kart-recap"
@@ -82,7 +84,9 @@ export function KartRecapPanel({
                     ? "DNF — host ended race"
                     : recap.reason === "time-limit"
                       ? "DNF — time limit"
-                      : "DNF — race ended"
+                      : recap.reason === "finish-window"
+                        ? "DNF — finish window closed"
+                        : "DNF — race ended"
                   : `Sector ${Math.min(8, row.checkpoint + 1)} / 8`}
             </span>
             <span>

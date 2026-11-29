@@ -13,7 +13,7 @@
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Durable%20Objects-f38020?style=for-the-badge&logo=cloudflareworkers&logoColor=white)](https://developers.cloudflare.com/durable-objects/)
 
 **An original, zero-asset browser kart racer.**
-Drift, slipstream, glide off ramps, and throw items across three procedural tracks — solo against CPU rivals or online with up to eight friends on phones and laptops.
+Drift, slipstream, glide off ramps, and throw items across six original tracks — solo against CPU rivals or online with up to eight human racers on phones and laptops.
 
 [Play Now](https://kart.humza.website) · [Tracks](#tracks) · [Gameplay & Mechanics](#gameplay--mechanics) · [Controls](#controls) · [Architecture](#architecture) · [Getting Started](#getting-started) · [Docs](docs/architecture.md)
 
@@ -189,6 +189,8 @@ Open **`http://localhost:5180`**. Because `@cloudflare/vite-plugin` runs the rea
 | `npm run test:game`               | Run pure simulation & protocol tests in `@kart-party/game`                        |
 | `npm run test:web`                | Run UI, controls, VFX, and renderer tests in `@kart-party/web`                    |
 | `npm run test:worker`             | Run `KartRoom` Durable Object integration tests in `@kart-party/worker`           |
+| `npm run test:e2e`                | Run browser smoke tests against the production build and local Worker             |
+| `npm run check:assets`            | Check the gzip budgets for built client JavaScript                                |
 | `npm run format` / `format:check` | Format or check formatting with Prettier (`printWidth: 88`)                       |
 | `npm run deploy`                  | Build against `CLOUDFLARE_ENV=production` and deploy via `wrangler deploy`        |
 

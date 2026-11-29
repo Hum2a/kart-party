@@ -144,13 +144,17 @@ describe("pose reports", () => {
  */
 function drive(withPose: boolean) {
   const course = polylineTrack("city-v1")!;
-  const session = RaceSession.create({
-    raceId: "side-by-side",
-    players: [{ playerId: "p", name: "P" }],
-    trackId: "city-v1",
-    laps: 1,
-    cpu: 0,
-  } as never);
+  const session = RaceSession.restore({
+    ...RaceSession.create({
+      raceId: "side-by-side",
+      players: [{ playerId: "p", name: "P" }],
+      trackId: "city-v1",
+      laps: 1,
+      cpu: 0,
+      items: "off",
+    }).race,
+    timingMode: "device-v1",
+  });
   expect(session.race.timingMode).toBe("device-v1");
   const start = session.race.drivers[0]!;
   let phone: DrivingBody = createDrivingBody(start.x, start.z, start.heading);

@@ -16,12 +16,11 @@ const itemNotes = {
 export function RaceOptions({
   value,
   onChange,
-  timeTrialLabel = false,
+  timeTrial = false,
 }: {
   value: RaceRules;
   onChange: (next: RaceRules) => void;
-  /** Practice calls zero CPU racers a time trial. */
-  timeTrialLabel?: boolean;
+  timeTrial?: boolean;
 }) {
   return (
     <div className="grid gap-5 sm:grid-cols-2">
@@ -36,26 +35,6 @@ export function RaceOptions({
         ]}
       />
       <Segmented
-        label="CPU racers"
-        value={value.cpu}
-        onChange={(cpu) => onChange({ ...value, cpu })}
-        options={[0, 1, 3, 5, 7].map((n) => ({
-          value: n,
-          label: n === 0 && timeTrialLabel ? "Time trial" : String(n),
-        }))}
-      />
-      <Segmented
-        label="CPU difficulty"
-        value={value.cpuLevel}
-        disabled={value.cpu === 0}
-        onChange={(cpuLevel) => onChange({ ...value, cpuLevel })}
-        options={[
-          { value: "easy", label: "Easy" },
-          { value: "normal", label: "Normal" },
-          { value: "hard", label: "Hard" },
-        ]}
-      />
-      <Segmented
         label="Engine class"
         value={value.speedClass}
         onChange={(speedClass) => onChange({ ...value, speedClass })}
@@ -65,21 +44,42 @@ export function RaceOptions({
           { value: "150", label: "150cc", note: "Fast" },
         ]}
       />
-      <div className="grid gap-1.5">
-        <Segmented
-          label="Items"
-          value={value.items}
-          onChange={(items) => onChange({ ...value, items })}
-          options={[
-            { value: "off", label: "Off" },
-            { value: "classic", label: "Classic" },
-            { value: "all", label: "All" },
-          ]}
-        />
-        <p className="text-sm text-muted" aria-live="polite">
-          {itemNotes[value.items]}
-        </p>
-      </div>
+      {!timeTrial ? (
+        <>
+          <Segmented
+            label="CPU racers"
+            value={value.cpu}
+            onChange={(cpu) => onChange({ ...value, cpu })}
+            options={[0, 1, 3, 5, 7].map((n) => ({ value: n, label: String(n) }))}
+          />
+          <Segmented
+            label="CPU difficulty"
+            value={value.cpuLevel}
+            disabled={value.cpu === 0}
+            onChange={(cpuLevel) => onChange({ ...value, cpuLevel })}
+            options={[
+              { value: "easy", label: "Easy" },
+              { value: "normal", label: "Normal" },
+              { value: "hard", label: "Hard" },
+            ]}
+          />
+          <div className="grid gap-1.5">
+            <Segmented
+              label="Items"
+              value={value.items}
+              onChange={(items) => onChange({ ...value, items })}
+              options={[
+                { value: "off", label: "Off" },
+                { value: "classic", label: "Classic" },
+                { value: "all", label: "All" },
+              ]}
+            />
+            <p className="text-sm text-muted" aria-live="polite">
+              {itemNotes[value.items]}
+            </p>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

@@ -37,6 +37,9 @@ npm run format:check
 npm run typecheck
 npm test
 npm run build      # required if web modules, assets, or Vite config changed
+npm run check:assets
+npm exec -- playwright install chromium
+npm run test:e2e
 ```
 
 To auto-format your changes with Prettier (`printWidth: 88`):
@@ -47,3 +50,15 @@ npm run format
 
 > [!IMPORTANT]
 > Never skip, `.only`, or delete a failing test to get green. Fix the underlying bug or ask in your PR description. Also, do not run `npm run deploy` unless explicitly requested by the repository owner.
+
+CI uses Node 24 and installs the lockfile with `npm ci`. The browser suite launches
+the built client with the local Worker and Durable Objects on port 4189. It stores
+a trace, screenshot and video for failed runs in `test-results/`.
+
+## Release checks
+
+- Run the checks above against the intended release commit.
+- In a fresh browser profile, open the site, start a short practice race and create an online room. Join it on a second device, ready the racers and refresh one device during the race. Confirm the result and rematch.
+- Install the app once. With the network disabled, reopen it and start practice and driving school. Restore the connection and confirm that a room can still be created and joined.
+- Serve a newer build on the same origin while a tab from the previous build is in a race. Confirm that the active tab can continue, the home screen offers the update, and closing the older tabs allows the new build to take control.
+- Check a small Android phone and iPhone Safari, including portrait, landscape and reduced motion.
