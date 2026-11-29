@@ -20,5 +20,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "src/releases/releases.json"]
 }

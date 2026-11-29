@@ -35,6 +35,7 @@ const RoomPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const WhatsNewPage = lazy(() => import("./releases/WhatsNewPage"));
 const KartLab = import.meta.env.DEV ? lazy(() => import("./kart/KartLab")) : null;
 
 function Loading() {
@@ -59,6 +60,7 @@ function AppRoutes() {
           <Route path="/play" element={<PlayPage />} />
           <Route path="/r/:code" element={<RoomPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/whats-new" element={<WhatsNewPage />} />
           {KartLab ? <Route path="/lab" element={<KartLab />} /> : null}
           <Route path="*" element={<HomePage />} />
         </Routes>

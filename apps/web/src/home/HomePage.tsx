@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { motion } from "motion/react";
 import { kartTrackCatalogue } from "@kart-party/game";
 import { LinkButton } from "../ui/primitives";
@@ -7,6 +8,7 @@ import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
 import { useSetting } from "../settings/settings";
 import { appVersion } from "../version";
+import { hasSeenRelease } from "../releases/release-seen";
 import { useUpdateReady } from "../pwa/install";
 
 export function HomePage() {
@@ -14,9 +16,22 @@ export function HomePage() {
   const reduced = usePrefersReducedMotion();
   const schoolDone = useSetting((value) => value.schoolDone);
   const updateReady = useUpdateReady();
+  const unreadRelease = !hasSeenRelease(appVersion);
   return (
     <main className="mx-auto grid max-w-5xl gap-10 px-4 pb-16 pt-10 sm:pt-16">
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        <LinkButton
+          to="/whats-new"
+          variant="secondary"
+          className="min-h-10 px-3 text-base"
+        >
+          What’s new
+          {unreadRelease && (
+            <span className="rounded bg-highlight px-1.5 py-0.5 text-xs text-highlight-foreground">
+              New
+            </span>
+          )}
+        </LinkButton>
         <LinkButton
           to="/settings"
           variant="secondary"
@@ -138,7 +153,11 @@ export function HomePage() {
           <a className="underline" href="https://github.com/Hum2a/kart-party">
             Source on GitHub
           </a>
-          . Version {appVersion}.
+          .{" "}
+          <Link className="underline" to="/whats-new">
+            Version {appVersion}
+          </Link>
+          .
         </p>
       </footer>
     </main>

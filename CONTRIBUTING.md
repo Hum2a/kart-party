@@ -34,6 +34,7 @@ Run the full verification suite and make sure all checks pass without skipping o
 
 ```sh
 npm run format:check
+npm run check:release
 npm run typecheck
 npm test
 npm run build      # required if web modules, assets, or Vite config changed
@@ -54,6 +55,22 @@ npm run format
 CI uses Node 24 and installs the lockfile with `npm ci`. The browser suite launches
 the built client with the local Worker and Durable Objects on port 4189. It stores
 a trace, screenshot and video for failed runs in `test-results/`.
+
+## Release a version
+
+1. Commit the tested game changes and prepend a player-facing entry to
+   [release notes](apps/web/src/releases/releases.json). Give it the next version,
+   a title, summary and a short list of changes. Use an ISO date if the release
+   date is known.
+2. Run `npm run release -- minor --no-push` for a feature update. Use `patch`
+   for a fix or `major` for a major release. The script creates an annotated tag
+   and commits the notes, workspace versions and npm lockfile together.
+3. Run the release checks against that commit, then push the branch and tag
+   together. For example, use `git push --atomic origin main v0.2.0` for v0.2.0.
+   Running the release script without `--no-push` does the push immediately.
+4. Deploy with `npm run deploy` when the owner approves the release. Home and
+   Settings show the version from the built game. The installed app can open
+   `/whats-new` offline.
 
 ## Release checks
 

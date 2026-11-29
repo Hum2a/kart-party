@@ -1,7 +1,7 @@
 {
   "name": "@kart-party/web",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
-    "@kart-party/game": "0.0.0",
+    "@kart-party/game": "0.2.0",
     "@number-flow/react": "0.6.2",
     "motion": "13.4.4",
     "react": "19.3.0",

@@ -1,3 +1,4 @@
+import { appVersion } from "../version";
 import { useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { kartPaints } from "@kart-party/game";
@@ -309,6 +310,12 @@ export function SettingsPage() {
         <p className="text-sm text-muted" aria-live="polite">
           {notice}
         </p>
+      </Section>
+
+      <Section title="About Kart Party" intro={`Version ${appVersion}`}>
+        <LinkButton to="/whats-new" variant="secondary" className="justify-self-start">
+          What’s new
+        </LinkButton>
       </Section>
 
       <section className="grid gap-3">

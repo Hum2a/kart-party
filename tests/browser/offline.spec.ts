@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 test.use({ serviceWorkers: "allow" });
 
-test("installed app opens home and driving school and starts quick practice offline", async ({
+const { version } = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+) as { version: string };
+
+test("installed app shows release notes and starts driving school and practice offline", async ({
   page,
   context,
 }) => {
@@ -22,6 +27,21 @@ test("installed app opens home and driving school and starts quick practice offl
       ),
     ),
   ).toBe(false);
+
+  const unreadRelease = page.getByRole("link", { name: "What’s new New", exact: true });
+  await expect(unreadRelease).toBeVisible();
+  await unreadRelease.click();
+  await expect(
+    page.getByRole("heading", { name: "What’s new", exact: true }),
+  ).toBeFocused();
+  await expect(page.getByText(`You’re playing Kart Party ${version}.`)).toBeVisible();
+  await expect(page.getByRole("article").first()).toContainText(`v${version}`);
+  await page.getByRole("link", { name: "Back to home" }).click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("link", { name: "What’s new", exact: true }),
+  ).toBeVisible();
+  await expect(unreadRelease).toHaveCount(0);
 
   await page.getByRole("link", { name: "Driving school" }).click();
   await expect(page.getByText(/^Driving school · Step 1/)).toBeVisible();

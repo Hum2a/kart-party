@@ -1,0 +1,45 @@
+[
+  {
+    "version": "0.2.0",
+    "date": "2026-11-29",
+    "title": "Smoother parties, better solo runs",
+    "summary": "Find a room, get back into the race after a dropped connection, or chase a cleaner lap on your own.",
+    "changes": [
+      {
+        "title": "Online races",
+        "items": [
+          "The room records your finish and lap times. Refreshing during a race brings you back to your seat while it is reserved.",
+          "Quick Play keeps open rooms visible, expired invites explain what happened, and hosts can run a Grand Prix with consistent rules."
+        ]
+      },
+      {
+        "title": "Solo practice",
+        "items": [
+          "Time Trial has its own clean records and ghosts, with items and CPU rivals switched off.",
+          "Resume a Grand Prix between rounds, see your progress in the garage, or hit Quick practice for a short race."
+        ]
+      },
+      {
+        "title": "Browser and installed app",
+        "items": [
+          "If the 3D driving view fails to load, you can keep driving with the lightweight map.",
+          "See what changed from the home screen or Settings. Installed copies can read these notes offline."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "title": "Kart Party takes to the track",
+    "summary": "The original browser release brought together six circuits, solo racing and online parties.",
+    "changes": [
+      {
+        "title": "The starting grid",
+        "items": [
+          "Race with friends in rooms for up to eight human racers or practise against CPU drivers.",
+          "Learn the controls in Driving school, choose a driver and paint, and race an original soundtrack across six circuits."
+        ]
+      }
+    ]
+  }
+]
