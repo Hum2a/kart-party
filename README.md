@@ -11,11 +11,13 @@
 [![React 19](https://img.shields.io/badge/React-19-149eca?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-0.186-0f1226?style=for-the-badge&logo=threedotjs&logoColor=3ee0d0)](https://threejs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Durable%20Objects-f38020?style=for-the-badge&logo=cloudflareworkers&logoColor=white)](https://developers.cloudflare.com/durable-objects/)
+[![Version](https://img.shields.io/github/v/tag/Hum2a/kart-party?style=for-the-badge&label=version&color=111111)](https://github.com/Hum2a/kart-party/tags)
+[![Licence: MIT](https://img.shields.io/badge/Licence-MIT-16a34a?style=for-the-badge)](LICENSE)
 
 **An original, zero-asset browser kart racer.**
 Drift, slipstream, glide off ramps, and throw items across six original tracks — solo against CPU rivals or online with up to eight human racers on phones and laptops.
 
-[Play Now](https://kart.humza.website) · [Tracks](#tracks) · [Gameplay & Mechanics](#gameplay--mechanics) · [Controls](#controls) · [Architecture](#architecture) · [Getting Started](#getting-started) · [Docs](docs/architecture.md)
+[Play Now](https://kart.humza.website) · [Tracks](#tracks) · [Gameplay & Mechanics](#gameplay--mechanics) · [Getting Started](#getting-started) · [Docs](docs/architecture.md) · [Licence](#licence)
 
 </div>
 
@@ -23,6 +25,20 @@ Drift, slipstream, glide off ramps, and throw items across six original tracks �
 
 > [!TIP]
 > **Zero downloaded assets.** Every track ribbon, kart chassis, driver helmet, particle spark, and Web Audio engine synth is generated in code. The home page stays light because the 3D stage (`three`) is lazy-loaded only when a race starts.
+
+## Contents
+
+- [Highlights](#highlights)
+- [Tracks](#tracks)
+- [Gameplay and mechanics](#gameplay--mechanics)
+- [Controls](#controls)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Licence](#licence)
+- [Support and contact](#support-and-contact)
 
 ## Highlights
 
@@ -140,6 +156,18 @@ Need to fill out a grid? Add `0–7` CPU drivers (**CPU Turbo Tess**, **CPU Drif
 
 ---
 
+## Tech stack
+
+| Layer     | What it uses                                                                                     |
+| :-------- | :----------------------------------------------------------------------------------------------- |
+| Client    | React 19, React Router 7, Tailwind CSS 4, Motion, Vite 8                                         |
+| Race view | Three.js 0.186 for the track, karts and podium. Web Audio for music, effects and the engine note |
+| Rules     | TypeScript 6 and Zod 4 in `@kart-party/game`. One `RaceSession` for practice and online          |
+| Online    | Hono on Cloudflare Workers. One `KartRoom` Durable Object per room, with SQLite storage          |
+| Quality   | Vitest in each workspace, Playwright against the production build, Prettier (`printWidth: 88`)   |
+
+Node.js **22.12 or newer** (CI uses Node 24). npm workspaces only.
+
 ## Architecture
 
 <div align="center">
@@ -153,6 +181,16 @@ Need to fill out a grid? Add `0–7` CPU drivers (**CPU Turbo Tess**, **CPU Drif
 | [`packages/game`](packages/game) | `@kart-party/game`   | Pure TypeScript simulation (`20 ms` physics step, swept walls, tracks, items, CPU AI), `RaceSession`, and Zod wire schemas. **Zero DOM, React, Three.js, or Worker APIs.**                      |
 | [`apps/web`](apps/web)           | `@kart-party/web`    | React 19, React Router 7, Tailwind CSS v4, Motion, and Vite 8. All Three.js rendering, HUD, Web Audio, and controls live inside [`apps/web/src/kart`](apps/web/src/kart) behind `React.lazy()`. |
 | [`apps/worker`](apps/worker)     | `@kart-party/worker` | Hono HTTP/WebSocket router + [`KartRoom`](apps/worker/src/room.ts) Cloudflare Durable Object with SQLite-backed KV storage. Serves the built SPA static assets alongside `/api/*`.              |
+
+```text
+.
+├── apps/web          React client, Three.js race view, HUD, audio and controls
+├── apps/worker       Hono Worker, KartRoom and the public-room directory
+├── packages/game     RaceSession, tracks, items, CPU drivers and the wire protocol
+├── docs              Architecture, protocol, gameplay, development and deployment
+├── scripts           Release, deploy and asset-budget checks
+└── .github           CI, issue forms, pull request template and code owners
+```
 
 ### Engineering Invariants
 
@@ -175,7 +213,18 @@ npm install
 npm run dev
 ```
 
-Open **`http://localhost:5180`**. Because `@cloudflare/vite-plugin` runs the real Worker and `KartRoom` Durable Object locally in `workerd`, online rooms work out of the box — open a second browser tab to join your own room.
+Open **`http://localhost:5180`**. Because `@cloudflare/vite-plugin` runs the real Worker and `KartRoom` Durable Object locally in `workerd`, online rooms work out of the box — open a second browser tab to join your own room. Local play does not need a Cloudflare login.
+
+### Environment
+
+Nothing in this repository reads a `.env` file, and no API keys belong in git.
+
+| Name             | Where it is set                                            | Purpose                                                                             |
+| :--------------- | :--------------------------------------------------------- | :---------------------------------------------------------------------------------- |
+| `APP_ENV`        | [`apps/worker/wrangler.jsonc`](apps/worker/wrangler.jsonc) | `local` in development, `production` on the live Worker. Returned by `/api/health`. |
+| `CLOUDFLARE_ENV` | [`scripts/deploy.mjs`](scripts/deploy.mjs)                 | Set to `production` for the production Vite build and `wrangler deploy`.            |
+
+`npm run deploy` uses the Wrangler login on your machine (`npx wrangler login`). Keep API tokens out of the repository and out of issues.
 
 ### Available Scripts
 
@@ -192,6 +241,10 @@ Open **`http://localhost:5180`**. Because `@cloudflare/vite-plugin` runs the rea
 | `npm run test:e2e`                | Run browser smoke tests against the production build and local Worker             |
 | `npm run check:assets`            | Check the gzip budgets for built client JavaScript                                |
 | `npm run format` / `format:check` | Format or check formatting with Prettier (`printWidth: 88`)                       |
+| `npm run check:release`           | Check that workspace versions, the lockfile and release notes agree               |
+| `npm run release -- patch`        | Tag a release. Use `minor` or `major`, and `--no-push` to commit without pushing  |
+| `npm run icons`                   | Redraw the PWA icons in `apps/web/public/icons` from the favicon shapes           |
+| `npm run track-art`               | Redraw `docs/assets/tracks.svg` from the real course geometry                     |
 | `npm run deploy`                  | Build against `CLOUDFLARE_ENV=production` and deploy via `wrangler deploy`        |
 
 ### Deploying to Cloudflare
@@ -212,6 +265,8 @@ npm run deploy
 | [**Architecture Deep Dive**](docs/architecture.md)  | `RaceSession` lifecycle, `KartRoom` Durable Object alarm loop, SQLite persistence, device-timed finishes, and adaptive Three.js rendering |
 | [**HTTP & WebSocket Protocol**](docs/protocol.md)   | REST endpoints, WebSocket upgrade flow, all Zod-validated `ClientMessage` & `ServerMessage` payloads, and rate limits                     |
 | [**Gameplay & Tuning Reference**](docs/gameplay.md) | Physics constants, drift & slipstream math, launch timing, item weights, track specs, and CPU roster                                      |
+| [**Development**](docs/development.md)              | Local workflow, where to change the rules, the client and the room, and how the test suites fit together                                  |
+| [**Deployment**](docs/deployment.md)                | How the live Worker on `kart.humza.website` is built and published                                                                        |
 | [**Contributing Guide**](CONTRIBUTING.md)           | Workspace rules, British English copy guidelines, verification checklist, and PR expectations                                             |
 | [**Third-Party Notices**](THIRD_PARTY_NOTICES.md)   | Provenance notes and MIT attribution for the adapted kart handling model                                                                  |
 
@@ -220,3 +275,22 @@ npm run deploy
 ## Provenance
 
 The race logic, track geometry, renderer, and controls began as the kart mini-game in a private birthday-party project by the same author. The kart handling model (`stepDriver` speed damping, turn damping, and release-to-boost structure) credits an MIT-licensed open-source kart controller — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the full attribution notice. None of that project's tracks, kart models, or other assets are used here.
+
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before you open one, and the [Code of Conduct](CODE_OF_CONDUCT.md) for how we treat each other. Coding agents working in this repository should also follow [AGENTS.md](AGENTS.md).
+
+## Licence
+
+Kart Party is released under the [MIT Licence](LICENSE). Copyright (c) 2026 Humza Butt.
+
+Third-party notices for the adapted handling model, and for npm dependencies, live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Support and contact
+
+- **Play:** [kart.humza.website](https://kart.humza.website)
+- **Bugs and ideas:** [GitHub issues](https://github.com/Hum2a/kart-party/issues)
+- **Security:** [SECURITY.md](SECURITY.md) — please report vulnerabilities in private
+- **Maintainer:** [Humza Butt](https://github.com/Hum2a) (`Hum2a`)
+
+More ways to get help are in [SUPPORT.md](SUPPORT.md).

@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- Describe what changed and why. -->
+<!-- Describe what changed and why. See CONTRIBUTING.md and CODE_OF_CONDUCT.md. -->
 
 ## Workspaces Touched
 
@@ -15,6 +15,7 @@
 - [ ] `npm run typecheck`
 - [ ] `npm test`
 - [ ] `npm run build` _(if web module graph, assets, or Vite config changed)_
+- [ ] No secrets, tokens or account identifiers are included
 
 ## Invariant Checklist
 

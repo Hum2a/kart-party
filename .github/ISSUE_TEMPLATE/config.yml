@@ -1,5 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Play Live
+  - name: Play live
     url: https://kart.humza.website
-    about: Test whether the issue reproduces on the live deployment.
+    about: Try the live game before reporting a bug.
+  - name: Security report
+    url: https://github.com/Hum2a/kart-party/security/advisories/new
+    about: Report a vulnerability in private. Please do not open a public issue.
+  - name: Support
+    url: https://github.com/Hum2a/kart-party/blob/main/SUPPORT.md
+    about: How to get help with playing, installing or running Kart Party locally.

@@ -1,0 +1,80 @@
+# Development
+
+Kart Party is an npm workspaces monorepo. Practice and online races share one
+rulebook, `RaceSession` in `packages/game`. Read [AGENTS.md](../AGENTS.md) if
+you are changing the code with an agent: it is the short form of the invariants
+below. The longer map is [Architecture](architecture.md).
+
+## Setup
+
+- Node.js 22.12 or newer. Continuous integration uses Node 24.
+- npm. Do not use pnpm or yarn.
+
+```sh
+npm install
+npm run dev
+```
+
+The app is at <http://localhost:5180>. The Vite config starts the real Worker
+and Durable Objects in `workerd`, so a second tab can join a room you create.
+No Cloudflare token is required for that.
+
+There is no `.env` file. `APP_ENV` is `local` in
+[`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc). Leave account
+identifiers and API tokens out of commits.
+
+## Where a change goes
+
+| You are changing…                         | Start here                                      |
+| :---------------------------------------- | :---------------------------------------------- |
+| Physics, items, laps, CPU, cups, ghosts   | `packages/game`                                 |
+| What crosses the wire                     | `packages/game/src/protocol.ts` and the schemas |
+| The 3D view, HUD, audio, touch, gamepad   | `apps/web/src/kart`                             |
+| Pages, settings, practice and room UI     | `apps/web/src` outside a per-frame React update |
+| Rooms, the alarm, quick play, persistence | `apps/worker/src/room.ts`                       |
+
+`three` stays inside `apps/web/src/kart`, and the canvas stays behind `lazy()`,
+so the home page does not download the race view. The canvas reads the race
+through refs and `requestAnimationFrame`. Do not put React state updates on
+that loop.
+
+`packages/game` must not call `Date.now()`, and it must not import DOM, React,
+Three.js or Worker APIs. Callers pass the clock in. Online, the browser sends
+intents. `KartRoom` owns the roster, host, phase, race clock, places and wins,
+and it persists before it acknowledges. One Durable Object alarm ticks the race
+and expires idle rooms.
+
+Tracks, karts, drivers and sounds are drawn or synthesised in this repository.
+Do not add assets, names, characters or courses from another game, even renamed.
+Player-facing copy uses British English. Controls stay usable, and reduced
+motion is honoured.
+
+## Checks
+
+```sh
+npm run format
+npm run typecheck
+npm test
+npm run build          # when the web graph, assets or Vite config changed
+npm run check:assets
+npm run test:e2e       # after: npm exec -- playwright install chromium
+```
+
+`npm test` runs Vitest in the game package, the web app and the Worker (the
+Workers test runtime). `npm run test:e2e` plays the built client against the
+local Worker. Failed browser runs leave a trace, a screenshot and a video in
+`test-results/`.
+
+Do not skip a test, leave `.only` in, or delete a failing test to go green.
+
+`npm run icons` redraws `apps/web/public/icons` from the favicon shapes.
+`npm run track-art` redraws `docs/assets/tracks.svg` from the course geometry.
+Run those when the mark or a course outline changes, and commit the output.
+
+## Releasing
+
+The version in the root `package.json` is the game version. Home and Settings
+read it from the build. The steps, including the in-app notes and the tag, are
+in [CONTRIBUTING.md](../CONTRIBUTING.md#release-a-version). Also add the version
+to [CHANGELOG.md](../CHANGELOG.md). `npm run deploy` is for the owner; see
+[Deployment](deployment.md).
