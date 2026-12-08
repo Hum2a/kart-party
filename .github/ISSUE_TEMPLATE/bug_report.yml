@@ -6,7 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an issue! Please include as much detail as you can so we can reproduce it.
+        Thanks for reporting an issue. Please include enough detail to reproduce it.
+
+        If this is a security vulnerability, stop and use a [private security advisory](https://github.com/Hum2a/kart-party/security/advisories/new) instead. Do not paste tokens, room codes that are still in use, or other secrets.
   - type: dropdown
     id: area
     attributes:

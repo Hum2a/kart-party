@@ -1,6 +1,8 @@
 # Contributing to Kart Party
 
-Thank you for helping improve **Kart Party**! This guide covers local setup, architectural guardrails, and how to submit clean pull requests.
+Thank you for helping improve **Kart Party**. This guide covers local setup, architectural guardrails, and how to submit clean pull requests.
+
+By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Questions about using the game belong in [SUPPORT.md](SUPPORT.md). Please report vulnerabilities through [SECURITY.md](SECURITY.md), not in a public issue. Player-facing history lives in [CHANGELOG.md](CHANGELOG.md); day-to-day development and deployment notes are in [docs/development.md](docs/development.md) and [docs/deployment.md](docs/deployment.md).
 
 ## Prerequisites
 
@@ -61,7 +63,7 @@ a trace, screenshot and video for failed runs in `test-results/`.
 1. Commit the tested game changes and prepend a player-facing entry to
    [release notes](apps/web/src/releases/releases.json). Give it the next version,
    a title, summary and a short list of changes. Use an ISO date if the release
-   date is known.
+   date is known. Add the same version to [CHANGELOG.md](CHANGELOG.md).
 2. Run `npm run release -- minor --no-push` for a feature update. Use `patch`
    for a fix or `major` for a major release. The script creates an annotated tag
    and commits the notes, workspace versions and npm lockfile together.
