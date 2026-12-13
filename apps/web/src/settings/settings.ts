@@ -79,6 +79,8 @@ export const defaultSettings: Settings = {
   schoolDone: false,
 };
 
+import { noteStorageFailure } from "../storage-health";
+
 const storageKey = "kart-party-settings";
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T) =>
@@ -188,6 +190,7 @@ export function updateSettings(patch: Patch | ((value: Settings) => Settings)) {
     localStorage.setItem(storageKey, JSON.stringify(current));
   } catch {
     /* Settings still apply for this visit without storage. */
+    noteStorageFailure();
   }
   notify();
 }

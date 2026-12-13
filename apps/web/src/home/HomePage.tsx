@@ -10,6 +10,7 @@ import { useSetting } from "../settings/settings";
 import { appVersion } from "../version";
 import { hasSeenRelease } from "../releases/release-seen";
 import { useUpdateReady } from "../pwa/install";
+import { StorageNotice } from "../ui/StorageNotice";
 
 export function HomePage() {
   useMusic("menu");
@@ -19,6 +20,7 @@ export function HomePage() {
   const unreadRelease = !hasSeenRelease(appVersion);
   return (
     <main className="mx-auto grid max-w-5xl gap-10 px-4 pb-16 pt-10 sm:pt-16">
+      <StorageNotice />
       <div className="flex flex-wrap justify-end gap-2">
         <LinkButton
           to="/whats-new"

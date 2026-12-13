@@ -14,6 +14,7 @@ import { KeyBindings } from "./KeyBindings";
 import { UnlockList } from "../unlocks/UnlockViews";
 import { paintHex } from "./paint";
 import { resetSettings, updateSettings, useSettings } from "./settings";
+import { clearStoredData, storedSummary, useStorageHealth } from "../storage-health";
 
 function Section({
   title,
@@ -312,6 +313,8 @@ export function SettingsPage() {
         </p>
       </Section>
 
+      <StoredDataSection />
+
       <Section title="About Kart Party" intro={`Version ${appVersion}`}>
         <LinkButton to="/whats-new" variant="secondary" className="justify-self-start">
           What’s new
@@ -369,5 +372,81 @@ export function SettingsPage() {
         </p>
       </section>
     </main>
+  );
+}
+
+function StoredDataSection() {
+  const health = useStorageHealth();
+  const [items, setItems] = useState(() => storedSummary());
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [message, setMessage] = useState("");
+  const totalKb = Math.max(
+    1,
+    Math.round(items.reduce((sum, i) => sum + i.bytes, 0) / 1024),
+  );
+  return (
+    <Section
+      title="Data on this device"
+      intro="Records, unlocks and settings live only in this browser. Nothing is sent to a server."
+    >
+      {health === "blocked" ? (
+        <p role="alert" className="font-bold">
+          Saving is not working in this browser, so new records and settings will not be
+          kept. Private browsing or a full storage quota can cause this.
+        </p>
+      ) : null}
+      {items.length === 0 ? (
+        <p className="text-muted">Nothing stored yet.</p>
+      ) : (
+        <>
+          <ul className="grid gap-1">
+            {items.map((item) => (
+              <li key={item.label} className="flex justify-between gap-3">
+                <span>{item.label}</span>
+                <span className="tabular-nums text-muted">
+                  {Math.max(1, Math.round(item.bytes / 1024))} KB
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted">About {totalKb} KB in total.</p>
+          {confirmClear ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold">
+                Delete all Kart Party data on this device? Records and unlocks cannot be
+                recovered.
+              </span>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const removed = clearStoredData();
+                  setItems(storedSummary());
+                  setConfirmClear(false);
+                  setMessage(
+                    removed > 0 ? "Stored data cleared." : "Nothing was stored.",
+                  );
+                }}
+              >
+                Clear everything
+              </Button>
+              <Button variant="secondary" onClick={() => setConfirmClear(false)}>
+                Keep my data
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="secondary"
+              className="justify-self-start"
+              onClick={() => setConfirmClear(true)}
+            >
+              Clear stored data
+            </Button>
+          )}
+        </>
+      )}
+      <p className="text-sm text-muted" aria-live="polite">
+        {message}
+      </p>
+    </Section>
   );
 }
