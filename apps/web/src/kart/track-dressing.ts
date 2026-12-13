@@ -304,6 +304,66 @@ export function dressTrack(poly: PolylineTrack, kit: DressingKit) {
     water.rotation.x = -Math.PI / 2;
     water.name = "kart-scenery-sea";
   }
+  // Corner cornerBoards (#64-#69): chevron/braking markers on the outside of every
+  // sharp bend, so each course teaches its own line. Instanced, off-road.
+  const cornerBoards: { x: number; z: number; yaw: number }[] = [];
+  const lap = poly.route.lapLength;
+  for (let along = 20; along < lap; along += 10) {
+    const here = poly.route.point(along);
+    const ahead = poly.route.point(along + 25);
+    const turn = Math.atan2(
+      Math.sin(ahead.heading - here.heading),
+      Math.cos(ahead.heading - here.heading),
+    );
+    if (Math.abs(turn) < 0.55) continue;
+    // Outside of the bend: opposite the turn direction.
+    const side = turn > 0 ? -1 : 1;
+    const spot = poly.lanePoint(along + 8, side * (poly.halfWidthAt(along) + 2.5));
+    if (poly.surfaceAt(spot.x, spot.z) !== "dirt") continue;
+    if (cornerBoards.some((b) => Math.hypot(b.x - spot.x, b.z - spot.z) < 18)) continue;
+    cornerBoards.push({ x: spot.x, z: spot.z, yaw: -here.heading });
+  }
+  if (cornerBoards.length) {
+    const boardMesh = batch(
+      geo(new THREE.BoxGeometry(3.2, 1.1, 0.25)),
+      materials.bright,
+      cornerBoards.length,
+    );
+    boardMesh.name = "kart-corner-cornerBoards";
+    const posts = batch(
+      geo(new THREE.BoxGeometry(0.25, 1.2, 0.25)),
+      materials.dark,
+      cornerBoards.length,
+    );
+    posts.name = "kart-corner-board-posts";
+    cornerBoards.forEach((board, i) => {
+      place(boardMesh, i, board.x, 1.5, board.z, board.yaw);
+      place(posts, i, board.x, 0.6, board.z, board.yaw);
+    });
+  }
+
+  // One signature landmark per course (#64-#69): a striped beacon at the
+  // middle of the grounds, visible across the lap, original and code-drawn.
+  const cx = (bounds.minX + bounds.maxX) / 2;
+  const cz = (bounds.minZ + bounds.maxZ) / 2;
+  if (poly.surfaceAt(cx, cz) === "dirt") {
+    const tower = mesh(
+      geo(new THREE.CylinderGeometry(2.2, 3, 16, 8)),
+      materials.second,
+      cx,
+      8,
+      cz,
+    );
+    tower.name = `kart-landmark-${poly.id}`;
+    const beacon = mesh(
+      geo(new THREE.SphereGeometry(2.6, 12, 8)),
+      materials.bright,
+      cx,
+      17.5,
+      cz,
+    );
+    beacon.name = `kart-landmark-beacon-${poly.id}`;
+  }
   return scenery;
 }
 const scratch = new THREE.Matrix4();

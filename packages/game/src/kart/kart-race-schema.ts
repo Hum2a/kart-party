@@ -8,7 +8,13 @@ import { kartPresentationSchema } from "./kart-events.ts";
 import { parkTrackId } from "./kart-park.ts";
 import { kartPowerViewSchema } from "./kart-powers.ts";
 import { harbourTrackId } from "./kart-harbour.ts";
-import { beachTrackId, cityTrackId, summitTrackId } from "./kart-track-ids.ts";
+import {
+  beachTrackId,
+  cityTrackId,
+  orchardTrackId,
+  pocketTrackId,
+  summitTrackId,
+} from "./kart-track-ids.ts";
 import { polylineTrackLimitMs } from "./kart-route.ts";
 import { kartSettingsSchema } from "./kart-settings.ts";
 import { kartSpectatorSchema } from "./kart-spectator.ts";
@@ -38,7 +44,9 @@ export type KartTrackId =
   | typeof harbourTrackId
   | typeof cityTrackId
   | typeof summitTrackId
-  | typeof beachTrackId;
+  | typeof beachTrackId
+  | typeof orchardTrackId
+  | typeof pocketTrackId;
 /** Optional host presentation choice; absence preserves the legacy renderer. */
 export const kartLookNameSchema = z.enum([
   "off",
@@ -110,6 +118,8 @@ export const kartRaceSchema = z
       harbourTrackId,
       cityTrackId,
       summitTrackId,
+      orchardTrackId,
+      pocketTrackId,
       beachTrackId,
     ]),
     timeLimitMs: z.number().int().positive().max(kartMaxLimitMs),

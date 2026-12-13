@@ -347,12 +347,15 @@ describe("course features", () => {
 });
 
 describe("catalogue and cups", () => {
-  it("lists six original tracks, each new one with its own character", () => {
-    expect(kartTrackCatalogue).toHaveLength(6);
+  it("lists eight original tracks, each new one with its own character", () => {
+    expect(kartTrackCatalogue).toHaveLength(8);
     const byId = Object.fromEntries(kartTrackCatalogue.map((t) => [t.id, t]));
     expect(byId["city-v1"]!.features).toMatchObject({ shortcuts: 1, hazards: 3 });
     expect(byId["summit-v1"]!.features).toMatchObject({ bridges: 1, shortcuts: 1 });
     expect(byId["beach-v1"]!.features).toMatchObject({ alternates: 1, boosts: 3 });
+    expect(byId["orchard-v1"]!.difficulty).toBe("medium");
+    expect(byId["orchard-v1"]!.features).toMatchObject({ alternates: 1 });
+    expect(byId["pocket-v1"]!.route.metres).toBeLessThan(650);
     expect(byId["beach-v1"]!.route.metres).toBeGreaterThan(
       Math.max(
         ...kartTrackCatalogue
@@ -362,7 +365,7 @@ describe("catalogue and cups", () => {
     );
   });
 
-  it("puts every track in a cup, and all six in the Grand Tour", () => {
+  it("puts every track in a cup, and all eight in the Grand Tour", () => {
     const used = new Set(kartCups.flatMap((cup) => cup.tracks));
     expect([...used].sort()).toEqual([...kartTrackIds].sort());
     const tour = kartCups.find((cup) => cup.id === "grand-tour")!;

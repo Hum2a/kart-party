@@ -15,7 +15,7 @@
 [![Licence: MIT](https://img.shields.io/badge/Licence-MIT-16a34a?style=for-the-badge)](LICENSE)
 
 **An original, zero-asset browser kart racer.**
-Drift, slipstream, glide off ramps, and throw items across six original tracks — solo against CPU rivals or online with up to eight human racers on phones and laptops.
+Drift, slipstream, glide off ramps, and throw items across eight original tracks — solo against CPU rivals or online with up to eight human racers on phones and laptops.
 
 [Play Now](https://kart.humza.website) · [Tracks](#tracks) · [Gameplay & Mechanics](#gameplay--mechanics) · [Getting Started](#getting-started) · [Docs](docs/architecture.md) · [Licence](#licence)
 
@@ -55,20 +55,22 @@ Drift, slipstream, glide off ramps, and throw items across six original tracks �
 
 ## Tracks
 
-All six courses are original layouts built from shared geometry that drives the 3D road mesh, minimap, surface detection, and swept wall boundaries alike. The newer three add shortcuts that only pay off with a boost, an alternate route, boost lanes, jump pads, wide-swinging hazards and a narrow bridge, each with its own scenery and music.
+All eight courses are original layouts built from shared geometry that drives the 3D road mesh, minimap, surface detection, and swept wall boundaries alike. The newer three add shortcuts that only pay off with a boost, an alternate route, boost lanes, jump pads, wide-swinging hazards and a narrow bridge, each with its own scenery and music.
 
 <div align="center">
-  <img src="docs/assets/tracks.svg" alt="Kart Party tracks: Party Ring, Parkside, Harbour Hairpins, Neon Blocks, Summit Switchback and Sunset Strand" width="100%" />
+  <img src="docs/assets/tracks.svg" alt="Kart Party tracks: Party Ring, Parkside, Harbour Hairpins, Neon Blocks, Summit Switchback, Orchard Loops, Pocket Circuit and Sunset Strand" width="100%" />
 </div>
 
-| Track                 | ID              | Difficulty | Layout                                                       | Lap Length | Item Boxes | Track Features                                                 | Lap Cap |
-| :-------------------- | :-------------- | :--------: | :----------------------------------------------------------- | :--------: | :--------: | :------------------------------------------------------------- | :-----: |
-| **Party Ring**        | `party-ring-v1` |   `Easy`   | Banked circular loop (`128` segments)                        |   ~264 m   |     18     | 1 boost · 1 ramp · 1 hazard                                    |  45 s   |
-| **Parkside**          | `parkside-v1`   |  `Medium`  | Wide straights, 40 m bends & S-curve (`72` segs)             |   ~659 m   |     18     | 1 boost · 1 ramp · 1 hazard                                    |  180 s  |
-| **Harbour Hairpins**  | `harbour-v1`    |   `Hard`   | Dock straight, twin hairpins, chicane & sweeper (`125` segs) |   ~947 m   |     21     | 1 boost · 1 ramp · 1 hazard                                    |  180 s  |
-| **Neon Blocks**       | `city-v1`       |   `Hard`   | Right angles round city blocks (`111` segs)                  |   ~823 m   |     21     | 2 boosts · 1 ramp · 3 sliding barriers · gravel shortcut       |  180 s  |
-| **Summit Switchback** | `summit-v1`     |   `Hard`   | Two hairpins up, a long descent over a bridge (`256` segs)   |   ~918 m   |     18     | 2 boosts · 2 jump pads · 2 boulders · bridge · gravel shortcut |  180 s  |
-| **Sunset Strand**     | `beach-v1`      |   `Easy`   | Long seafront loop round a headland (`153` segs)             |  ~1143 m   |     24     | 3 boost lanes · 1 dune jump · boardwalk with a crab            |  180 s  |
+| Track                 | ID              | Difficulty | Layout                                                             | Lap Length | Item Boxes | Track Features                                                 | Lap Cap |
+| :-------------------- | :-------------- | :--------: | :----------------------------------------------------------------- | :--------: | :--------: | :------------------------------------------------------------- | :-----: |
+| **Party Ring**        | `party-ring-v1` |   `Easy`   | Banked circular loop (`128` segments)                              |   ~264 m   |     18     | 1 boost · 1 ramp · 1 hazard                                    |  45 s   |
+| **Parkside**          | `parkside-v1`   |  `Medium`  | Wide straights, 40 m bends & S-curve (`72` segs)                   |   ~659 m   |     18     | 1 boost · 1 ramp · 1 hazard                                    |  180 s  |
+| **Harbour Hairpins**  | `harbour-v1`    |   `Hard`   | Dock straight, twin hairpins, chicane & sweeper (`125` segs)       |   ~947 m   |     21     | 1 boost · 1 ramp · 1 hazard                                    |  180 s  |
+| **Neon Blocks**       | `city-v1`       |   `Hard`   | Right angles round city blocks (`111` segs)                        |   ~823 m   |     21     | 2 boosts · 1 ramp · 3 sliding barriers · gravel shortcut       |  180 s  |
+| **Summit Switchback** | `summit-v1`     |   `Hard`   | Two hairpins up, a long descent over a bridge (`256` segs)         |   ~918 m   |     18     | 2 boosts · 2 jump pads · 2 boulders · bridge · gravel shortcut |  180 s  |
+| **Orchard Loops**     | `orchard-v1`    |  `Medium`  | Technical loop round the orchard, two lines through the press yard |   ~755 m   |     21     | 2 boosts · 1 ramp · 2 hazards · alternate route                |  180 s  |
+| **Pocket Circuit**    | `pocket-v1`     |   `Easy`   | Short sprint round the village green                               |   ~598 m   |     15     | 1 boost · 1 ramp · 1 hazard                                    |  180 s  |
+| **Sunset Strand**     | `beach-v1`      |   `Easy`   | Long seafront loop round a headland (`153` segs)                   |  ~1143 m   |     24     | 3 boost lanes · 1 dune jump · boardwalk with a crab            |  180 s  |
 
 ---
 

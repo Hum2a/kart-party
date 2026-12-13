@@ -6,7 +6,13 @@ import { ringItemBoxes } from "./kart-powers.ts";
 import { ringCourse } from "./kart-course.ts";
 import { parkTrackId } from "./kart-park.ts";
 import { harbourTrackId } from "./kart-harbour.ts";
-import { beachTrackId, cityTrackId, summitTrackId } from "./kart-track-ids.ts";
+import {
+  beachTrackId,
+  cityTrackId,
+  orchardTrackId,
+  pocketTrackId,
+  summitTrackId,
+} from "./kart-track-ids.ts";
 import { polylineTracks } from "./kart-polyline-tracks.ts";
 
 export const kartTrackIds = [
@@ -15,6 +21,8 @@ export const kartTrackIds = [
   harbourTrackId,
   cityTrackId,
   summitTrackId,
+  orchardTrackId,
+  pocketTrackId,
   beachTrackId,
 ] as const;
 export const kartTrackIdSchema = z.enum(kartTrackIds);
@@ -122,6 +130,18 @@ export const kartTrackCatalogue: readonly KartTrackDefinition[] = z
       "Summit Switchback",
       "Hairpins up the mountain, a jump over the top, rolling boulders and a narrow bridge.",
       "hard",
+    ),
+    polyline(
+      orchardTrackId,
+      "Orchard Loops",
+      "A medium technical loop round the orchard, with two lines through the cider press yard.",
+      "medium",
+    ),
+    polyline(
+      pocketTrackId,
+      "Pocket Circuit",
+      "A short sprint round the village green. One hairpin, one boost lane, no time to relax.",
+      "easy",
     ),
     polyline(
       beachTrackId,
