@@ -145,6 +145,7 @@ export function openRoomSocket(
         ...(token ? { token } : {}),
         ...(identity.driver ? { driver: identity.driver } : {}),
         ...(identity.paint ? { paint: identity.paint } : {}),
+        ...(identity.body ? { body: identity.body } : {}),
       });
       // A few quick samples give a usable clock offset before GO.
       pings = Array.from({ length: 5 }, (_, i) => setTimeout(ping, i * 150));

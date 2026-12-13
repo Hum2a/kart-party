@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { kartBodySchema } from "./kart-bodies.ts";
 
 /**
  * Drivers a guest can sit in their kart. Each is a low-poly body built in the
@@ -77,6 +78,7 @@ export const lobbyDriverSchema = z
   .object({
     style: driverStyleSchema,
     paint: kartPaintSchema.optional(),
+    body: kartBodySchema.optional(),
     faceMediaId: z.uuid().optional(),
   })
   .strict();

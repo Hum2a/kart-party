@@ -20,6 +20,7 @@ import {
 import { kartFinishSchema } from "./kart/kart-rollback-schema.ts";
 import { isKartCpuId, type KartCpuLevel } from "./kart/kart-cpu.ts";
 import type { KartSpeedClass } from "./kart/kart-driving.ts";
+import type { KartBody, KartWeather } from "./kart/kart-bodies.ts";
 import { kartItemSchema, type KartItem } from "./kart/kart-powers.ts";
 import type { KartItemRules } from "./kart/kart-item-rules.ts";
 import type { RaceResult } from "./protocol.ts";
@@ -44,7 +45,7 @@ export const classicItemRules: KartItemRules = { version: 1 };
 
 export type RaceSetup = {
   raceId: string;
-  players: readonly { playerId: string; name: string }[];
+  players: readonly { playerId: string; name: string; body?: KartBody }[];
   trackId: KartTrackId;
   laps: KartLaps;
   cpu: number;
@@ -52,6 +53,9 @@ export type RaceSetup = {
   speedClass?: KartSpeedClass;
   /** Older callers pass a boolean: true is every item, false is none. */
   items: RaceItemMode | boolean;
+  mirror?: boolean;
+  weather?: KartWeather;
+  bumping?: boolean;
 };
 
 export function raceItemMode(items: RaceSetup["items"]): RaceItemMode {
@@ -110,6 +114,9 @@ export class RaceSession {
       cpuLevel: setup.cpuLevel ?? "normal",
       speedClass: setup.speedClass ?? "100",
       itemRules: items === "all" ? allItemRules : classicItemRules,
+      mirror: setup.mirror,
+      weather: setup.weather,
+      bumping: setup.bumping,
     });
     // The first throttle after GO can earn a start boost.
     race.launchVersion = 1;

@@ -245,11 +245,14 @@ export function RaceScreen({
                 : "Accelerate and follow the circuit.";
   return (
     <section
-      className="kart-phone"
+      className={`kart-phone kart-weather-${race?.weather ?? "dry"}`}
       aria-label="Race"
       // A race or the grid fills the screen; the controls sit on that view.
       data-layout={layout}
     >
+      {race?.weather === "wet" ? (
+        <div className="kart-rain" aria-hidden="true" />
+      ) : null}
       {contactFeedback.overlay}
       {self && !complete ? (
         <KartCountdown

@@ -26,6 +26,7 @@ import {
   type DriverStyle,
   type GrandPrixState,
   type KartEmote,
+  type KartBody,
   type KartPaint,
   type KartRace,
   type PublicRoom,
@@ -86,6 +87,7 @@ type StoredPlayer = {
   driver: DriverStyle;
   /** Absent on racers saved before kart paint existed. */
   paint?: KartPaint;
+  body?: KartBody;
   wins: number;
   joinedAt: number;
   /** Ready for the next race; cleared when a race starts. */
@@ -368,7 +370,7 @@ export class KartRoom extends DurableObject<Env> {
         return this.ack(
           ws,
           message.requestId,
-          this.changeDriver(playerId, message.style, message.paint),
+          this.changeDriver(playerId, message.style, message.paint, message.body),
         );
       case "start":
         return this.ack(
@@ -537,6 +539,7 @@ export class KartRoom extends DurableObject<Env> {
       );
       if (message.driver) player.driver = message.driver;
       if (message.paint) player.paint = message.paint;
+      if (message.body) player.body = message.body;
       delete player.disconnectedAt;
       if (this.session && !this.session.race.ended) {
         this.session.setDisconnected(player.playerId, false);
@@ -578,6 +581,7 @@ export class KartRoom extends DurableObject<Env> {
         tokenHash: tokenHash!,
         driver: message.driver ?? defaultDriverStyle(this.players.size),
         paint: message.paint ?? defaultKartPaint(this.players.size),
+        ...(message.body ? { body: message.body } : {}),
         wins: 0,
         joinedAt: now,
       };
@@ -757,10 +761,16 @@ export class KartRoom extends DurableObject<Env> {
       if (socket.playerId) this.send(socket.ws, { type: "emote", id, playerId, emote });
   }
 
-  private changeDriver(playerId: string, style: DriverStyle, paint?: KartPaint) {
+  private changeDriver(
+    playerId: string,
+    style: DriverStyle,
+    paint?: KartPaint,
+    body?: KartBody,
+  ) {
     const player = this.players.get(playerId)!;
     player.driver = style;
     if (paint) player.paint = paint;
+    if (body) player.body = body;
     this.savePlayers();
     this.broadcastRoom();
     return { ok: true as const };
@@ -808,13 +818,20 @@ export class KartRoom extends DurableObject<Env> {
     } else meta.grandPrix = undefined;
     this.session = RaceSession.create({
       raceId: meta.raceId,
-      players: racers.map((p) => ({ playerId: p.playerId, name: p.name })),
+      players: racers.map((p) => ({
+        playerId: p.playerId,
+        name: p.name,
+        body: p.body,
+      })),
       trackId,
       laps: meta.settings.laps,
       cpu: meta.settings.cpu,
       cpuLevel: meta.settings.cpuLevel,
       speedClass: meta.settings.speedClass,
       items: meta.settings.items,
+      mirror: meta.settings.mirror,
+      weather: meta.settings.weather,
+      bumping: meta.settings.bumping,
     });
     this.ticks = 0;
     if (this.env.APP_ENV === "production") this.raceMetrics = newRaceMetrics();
@@ -1095,7 +1112,11 @@ export class KartRoom extends DurableObject<Env> {
           return {
             playerId: p.playerId,
             name: p.name,
-            driver: { style: p.driver, ...(p.paint ? { paint: p.paint } : {}) },
+            driver: {
+              style: p.driver,
+              ...(p.paint ? { paint: p.paint } : {}),
+              ...(p.body ? { body: p.body } : {}),
+            },
             connected: connected.has(p.playerId),
             ready: Boolean(p.ready),
             ...(reservedUntil > 0 ? { reservedUntil } : {}),

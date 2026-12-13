@@ -40,6 +40,10 @@ const defaultRules: RaceRules = {
   cpuLevel: defaultRoomSettings.cpuLevel,
   items: defaultRoomSettings.items,
   speedClass: defaultRoomSettings.speedClass,
+  mirror: defaultRoomSettings.mirror,
+  weather: defaultRoomSettings.weather,
+  bumping: defaultRoomSettings.bumping,
+  itemFrequency: defaultRoomSettings.itemFrequency,
 };
 const defaultDraft = {
   trackId: kartTrackId,
@@ -89,6 +93,10 @@ function settingsFrom(value: unknown, rules: unknown, mode: "race" | "grandPrix"
     cpuLevel: rule.cpuLevel,
     items: rule.items,
     speedClass: rule.speedClass,
+    mirror: rule.mirror,
+    weather: rule.weather,
+    bumping: rule.bumping,
+    itemFrequency: rule.itemFrequency,
   });
 }
 

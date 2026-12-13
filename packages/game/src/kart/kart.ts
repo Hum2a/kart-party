@@ -1,6 +1,13 @@
 import { kartFinishSchema } from "./kart-rollback-schema.ts";
 import { type KartSettings, type KartSettingHistory } from "./kart-settings.ts";
-import { polylineTrack } from "./kart-polyline-tracks.ts";
+import { polylineTrack, raceTrack } from "./kart-polyline-tracks.ts";
+import {
+  bodyProfile,
+  kartBodies,
+  kartBodyStats,
+  type KartBody,
+  type KartWeather,
+} from "./kart-bodies.ts";
 import type { PolylineTrack } from "./kart-polyline.ts";
 import { polylineTrackLimitMs } from "./kart-route.ts";
 import { ringCourse } from "./kart-course.ts";
@@ -173,6 +180,9 @@ export type KartRace = {
   handling?: KartHandling;
   /** Engine class; absent is 100. */
   speedClass?: KartSpeedClass;
+  mirror?: boolean;
+  weather?: KartWeather;
+  bumping?: boolean;
   contactVersion?: 1;
   contactHistory?: KartContactHistoryEntry[];
   trackId?: KartTrackId;
@@ -201,7 +211,12 @@ export type KartRace = {
 
 export function createKartRace(
   raceId: string,
-  players: readonly { playerId: string; name: string; points?: number }[],
+  players: readonly {
+    playerId: string;
+    name: string;
+    points?: number;
+    body?: KartBody;
+  }[],
   options: {
     seedGrid?: boolean;
     trackId?: KartTrackId;
@@ -215,10 +230,14 @@ export function createKartRace(
     cpuLevel?: KartCpuLevel;
     /** A room race passes `kartOpenRaceMs` so it runs until everyone finishes. */
     timeLimitMs?: number;
+    mirror?: boolean;
+    weather?: KartWeather;
+    bumping?: boolean;
   } = {},
 ): KartRace {
   const laps = options.laps ?? 1;
-  if (![1, 2, 3].includes(laps)) throw new Error("A race has one, two or three laps.");
+  if (![1, 2, 3, 4, 5].includes(laps))
+    throw new Error("A race has between one and five laps.");
   const cpu = options.cpu ?? 0;
   if (!Number.isInteger(cpu) || cpu < 0 || cpu > kartCpuMax)
     throw new Error(`Choose between 0 and ${kartCpuMax} CPU racers.`);
@@ -229,7 +248,7 @@ export function createKartRace(
       options.timeLimitMs > kartMaxLimitMs)
   )
     throw new Error(
-      "A race window is a whole number of milliseconds up to nine minutes.",
+      "A race window is a whole number of milliseconds up to fifteen minutes.",
     );
   if (players.length + cpu > 100)
     throw new Error("A race supports at most 100 karts, CPU racers included.");
@@ -244,6 +263,7 @@ export function createKartRace(
     playerId: string;
     name: string;
     points?: number;
+    body?: KartBody;
     cpu?: true;
     skill?: number;
   }[] = options.seedGrid
@@ -259,6 +279,7 @@ export function createKartRace(
       name: kartCpuNames[i]!,
       cpu: true as const,
       skill: kartCpuSkill(i, options.cpuLevel),
+      body: kartBodies[i % kartBodies.length]!,
     })),
   ];
   const polyline = Boolean(polylineTrack(options.trackId));
@@ -274,6 +295,11 @@ export function createKartRace(
     ...(options.speedClass && options.speedClass !== "100"
       ? { speedClass: options.speedClass }
       : {}),
+    ...(options.mirror ? { mirror: true as const } : {}),
+    ...(options.weather && options.weather !== "dry"
+      ? { weather: options.weather }
+      : {}),
+    ...(options.bumping === false ? { bumping: false as const } : {}),
     contactVersion: 1,
     contactHistory: [],
     courseEnabled: polyline,
@@ -291,16 +317,17 @@ export function createKartRace(
       playerId: p.playerId,
       name: p.name,
       ...(p.cpu ? { cpu: true as const, skill: p.skill } : {}),
+      ...(p.body && p.body !== "balanced" ? { body: p.body } : {}),
       number: i + 1,
       ...(options.seedGrid ? { gridPosition: i + 1 } : {}),
       power: createKartPowers(),
       ...(seeded
-        ? gridSlot(i, options.trackId ?? kartTrackId)
+        ? gridSlot(i, options.trackId ?? kartTrackId, options.mirror)
         : { x: 42 + ((i % 5) - 2) * 1.5, z: 0, heading: Math.PI / 2 }),
       ...(seeded
         ? {
             lastSafe: {
-              ...gridSlot(i, options.trackId ?? kartTrackId),
+              ...gridSlot(i, options.trackId ?? kartTrackId, options.mirror),
               checkpoint: 0,
               progress: 0,
             },
@@ -316,8 +343,12 @@ export function createKartRace(
       input: { ...kartNeutral },
       inputUntil: 0,
       turn: 0,
-      angle: seeded ? gridSlot(i, options.trackId ?? kartTrackId).angle : 0,
-      distance: seeded ? gridSlot(i, options.trackId ?? kartTrackId).distance : 0,
+      angle: seeded
+        ? gridSlot(i, options.trackId ?? kartTrackId, options.mirror).angle
+        : 0,
+      distance: seeded
+        ? gridSlot(i, options.trackId ?? kartTrackId, options.mirror).distance
+        : 0,
       driftMs: 0,
       boostMs: 0,
       wasDrifting: false,
@@ -437,7 +468,7 @@ export function adoptReportedPose(
   const tuning = kartPoseTuning;
   if (Math.abs(pose.at - elapsed) > tuning.windowMs) return false;
   if (d.reported && pose.at <= d.reported.at) return false;
-  const track = polylineTrack(race.trackId);
+  const track = raceTrack(race.trackId, race.mirror);
   const nearby = track?.nearbyWalls ?? nearbyRingWalls;
   const projection = track?.route.progress(pose.x, pose.z);
   if (projection && projection.distance > tuning.routeDistance) return false;
@@ -609,7 +640,7 @@ function itemActors(race: KartRace) {
 function itemContext(race: KartRace) {
   return {
     trackId: race.trackId ?? kartTrackId,
-    walls: polylineTrack(race.trackId)?.nearbyWalls ?? nearbyRingWalls,
+    walls: raceTrack(race.trackId, race.mirror)?.nearbyWalls ?? nearbyRingWalls,
   };
 }
 export function configureKartItems(race: KartRace, value: unknown): KartRace {
@@ -654,6 +685,43 @@ export function kartItemRefusal(race: KartRace, playerId: string): string | unde
   }
   return undefined;
 }
+/**
+ * Kart-to-kart bumping (#41): overlapping karts push apart, heavier bodies
+ * move less. Deterministic, no spin-outs, never through walls by more than
+ * the overlap it resolves. Hosts can turn it off per race.
+ */
+export function resolveKartBumping(race: KartRace): void {
+  if (race.bumping === false) return;
+  const racers = race.drivers.filter((d) => d.status === "RACING");
+  for (let i = 0; i < racers.length; i++)
+    for (let j = i + 1; j < racers.length; j++) {
+      const a = racers[i]!,
+        b = racers[j]!;
+      const dx = b.x - a.x,
+        dz = b.z - a.z;
+      const distance = Math.hypot(dx, dz);
+      const minDistance = 1.7;
+      if (distance >= minDistance || distance === 0) continue;
+      const overlap = minDistance - distance;
+      const wa = kartBodyStats[a.body ?? "balanced"].weight;
+      const wb = kartBodyStats[b.body ?? "balanced"].weight;
+      const shareA = wb / (wa + wb),
+        shareB = wa / (wa + wb);
+      const nx = dx / distance,
+        nz = dz / distance;
+      for (const [driver, share, sign] of [
+        [a, shareA, -1],
+        [b, shareB, 1],
+      ] as const) {
+        driver.x += nx * overlap * share * sign;
+        driver.z += nz * overlap * share * sign;
+        if (driver.physics) {
+          driver.physics = { ...driver.physics, x: driver.x, z: driver.z };
+        }
+      }
+    }
+}
+
 function expandedTimeline(
   next: KartRace,
   byPlayer: Map<string, KartTimedInput[]>,
@@ -730,6 +798,7 @@ function expandedTimeline(
         next,
       );
     }
+    resolveKartBumping(next);
     const actors = itemActors(next).map((actor) => ({
       ...actor,
       previous: previous.get(actor.playerId)!,
@@ -833,6 +902,7 @@ export function reduceKartTimeline(
       next,
     );
   }
+  resolveKartBumping(next);
   next.elapsedMs = target;
   if (next.itemsWorld) next.itemsWorld.elapsedMs = target;
   if (next.oils) next.oils = next.oils.filter((o) => o.expiresAt > target);
@@ -1086,9 +1156,13 @@ function stepDriver(
   race?: KartRace,
 ): void {
   const dt = ms / 1000;
-  const track = polylineTrack(trackId);
+  const track = raceTrack(trackId, race?.mirror);
   const polyline = Boolean(track);
-  const profile = classProfile(polyline ? soloDriving : ringDriving, race?.speedClass);
+  const profile = bodyProfile(
+    classProfile(polyline ? soloDriving : ringDriving, race?.speedClass),
+    d.body,
+    race?.weather,
+  );
   const nearbyWalls = track?.nearbyWalls ?? nearbyRingWalls;
   if (d.cpu && d.status === "RACING") {
     // The room drives CPU karts from the route, step by step.
@@ -1102,6 +1176,7 @@ function stepDriver(
       {
         boosting: d.boostMs > 0 || (d.power?.turboUntil ?? 0) > elapsed,
         lap: d.lap?.crossingsMs.length ?? 1,
+        mirror: race?.mirror,
       },
     );
     d.inputUntil = elapsed + 400;
@@ -1497,6 +1572,9 @@ export function projectKartRace(
       : {}),
     ...(race.look !== undefined ? { look: race.look } : {}),
     ...(race.speedClass ? { speedClass: race.speedClass } : {}),
+    ...(race.mirror ? { mirror: true as const } : {}),
+    ...(race.weather ? { weather: race.weather } : {}),
+    ...(race.bumping === false ? { bumping: false as const } : {}),
     ...(race.stageMode
       ? {
           spectator: {
@@ -1552,16 +1630,16 @@ export function projectKartRace(
             selfItem: legacyKartItem(
               race.drivers.find((d) => d.playerId === selfPlayerId)?.power?.item,
             ),
-            boxes: (polylineTrack(race.trackId)?.itemBoxes ?? ringItemBoxes).map(
-              (box) => ({
-                ...box,
-                available:
-                  race.itemsWorld?.spawning !== false &&
-                  allowedKartItems(race.itemRules).length > 0 &&
-                  (race.drivers.find((d) => d.playerId === selfPlayerId)?.power
-                    ?.cooldowns[box.id] ?? 0) <= race.elapsedMs,
-              }),
-            ),
+            boxes: (
+              raceTrack(race.trackId, race.mirror)?.itemBoxes ?? ringItemBoxes
+            ).map((box) => ({
+              ...box,
+              available:
+                race.itemsWorld?.spawning !== false &&
+                allowedKartItems(race.itemRules).length > 0 &&
+                (race.drivers.find((d) => d.playerId === selfPlayerId)?.power
+                  ?.cooldowns[box.id] ?? 0) <= race.elapsedMs,
+            })),
             oils: race.oils ?? [],
             effects: race.drivers.map((d) => ({
               playerId: d.playerId,
@@ -1648,7 +1726,7 @@ export function projectKartRace(
         height: round(physics?.height ?? 0, 3),
         wrongWay:
           status === "RACING" &&
-          (polylineTrack(race.trackId)?.wrongWay ?? wrongWayVelocity)(
+          (raceTrack(race.trackId, race.mirror)?.wrongWay ?? wrongWayVelocity)(
             x,
             z,
             physics?.vx ?? Math.cos(heading) * speed,
@@ -1667,9 +1745,9 @@ function wrongWayVelocity(x: number, z: number, vx: number, vz: number): boolean
   );
 }
 
-function gridSlot(i: number, track: KartTrackId) {
+function gridSlot(i: number, track: KartTrackId, mirror?: boolean) {
   const behind = 1.5 + Math.floor(i / 5) * 3;
-  const course = polylineTrack(track);
+  const course = raceTrack(track, mirror);
   if (course) {
     const pose = course.lanePoint(-behind, ((i % 5) - 2) * 4);
     return {

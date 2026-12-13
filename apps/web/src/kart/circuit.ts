@@ -3,7 +3,7 @@ import {
   ringBounds,
   ringCourse,
   courseFeaturePose,
-  polylineTrack,
+  raceTrack,
   type LobbyDriver,
 } from "@kart-party/game";
 import type { KartRaceView } from "@kart-party/game";
@@ -34,8 +34,9 @@ export function createCircuit(
   nearbyCapacity = 0,
   onVehicleState?: (state: "loading" | "ready" | "failed") => void,
   onVisualChange?: () => void,
+  mirror = false,
 ) {
-  const poly = polylineTrack(trackId);
+  const poly = raceTrack(trackId, mirror);
   const course = poly?.course ?? ringCourse;
   const venue = new THREE.Group();
   venue.visible = !poly;
@@ -1036,7 +1037,7 @@ export function kartTagScale(gap: number): number {
  * never on any road strip, so trees never block a racing line.
  */
 export function trackside(
-  poly: NonNullable<ReturnType<typeof polylineTrack>>,
+  poly: NonNullable<ReturnType<typeof raceTrack>>,
   count: number,
 ): [number, number][] {
   const spots: [number, number][] = [];

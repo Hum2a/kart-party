@@ -1,7 +1,7 @@
 import {
   createDrivingBody,
   advanceKartLap,
-  polylineTrack,
+  raceTrack,
   classProfile,
   type KartInput,
   type KartFinish,
@@ -79,7 +79,8 @@ export const conservativePrediction = { correctionRate: 6, maxSpanMs: 300 };
 const ringIndex = indexWalls(ringWalls);
 
 function environment(race: KartRaceView): Environment {
-  const course = race.trackId === kartTrackId ? undefined : polylineTrack(race.trackId);
+  const course =
+    race.trackId === kartTrackId ? undefined : raceTrack(race.trackId, race.mirror);
   return {
     profile: classProfile(course ? soloDriving : ringDriving, race.speedClass),
     walls: course ? course.nearbyWalls : ringIndex,
@@ -365,7 +366,7 @@ function createRollbackPrediction() {
         env.handling,
       );
       simulatedAt += stepMs;
-      const route = polylineTrack(race.trackId)?.route;
+      const route = raceTrack(race.trackId, race.mirror)?.route;
       const projection = route?.progress(body.x, body.z);
       const length = route?.lapLength ?? Math.PI * 2;
       const next = advanceKartLap(lap, {

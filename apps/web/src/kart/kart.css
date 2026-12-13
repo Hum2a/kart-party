@@ -1727,3 +1727,38 @@ body:has(.kart-phone) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Weather looks (#50): tint + rain streaks; wet grip lives in the rulebook. */
+.kart-weather-wet {
+  filter: saturate(0.85) brightness(0.94);
+}
+.kart-weather-sunset {
+  filter: sepia(0.35) saturate(1.2) hue-rotate(-12deg);
+}
+.kart-weather-night {
+  filter: brightness(0.72) saturate(0.8) hue-rotate(18deg);
+}
+.kart-rain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background-image: repeating-linear-gradient(
+    105deg,
+    transparent 0 14px,
+    rgb(180 210 255 / 0.18) 14px 15px,
+    transparent 15px 30px
+  );
+  background-size: 120px 120px;
+  animation: kart-rain-fall 0.45s linear infinite;
+}
+@keyframes kart-rain-fall {
+  to {
+    background-position: -28px 120px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kart-rain {
+    animation: none;
+  }
+}

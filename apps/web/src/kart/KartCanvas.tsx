@@ -12,7 +12,7 @@ import type { VfxCounts } from "./vfx-budget";
 import {
   neutralKartLook,
   resolveKartSettings,
-  polylineTrack,
+  raceTrack,
   type KartLookPreset,
 } from "@kart-party/game";
 import type { createNativeKartLook, KartLookStats } from "./look-renderer";
@@ -231,11 +231,12 @@ export default function KartCanvas({
       () => {
         dirty = true;
       },
+      race.mirror ?? false,
     );
     const camera = perspective
       ? new THREE.PerspectiveCamera(65, 1, 0.1, 1000)
       : new THREE.OrthographicCamera(-64, 64, 64, -64, 0.1, 500);
-    const route = polylineTrack(race.trackId)?.route.points ?? [
+    const route = raceTrack(race.trackId, race.mirror)?.route.points ?? [
       [-63, -63],
       [63, 63],
     ];
@@ -615,6 +616,7 @@ export default function KartCanvas({
     spectator,
     race.raceId,
     race.trackId,
+    race.mirror,
     revision,
   ]);
   return (
