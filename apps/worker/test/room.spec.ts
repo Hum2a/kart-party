@@ -153,7 +153,12 @@ describe("room API", () => {
     const malformed = await SELF.fetch("https://kart.test/api/rooms/12");
     expect(malformed.status).toBe(404);
     const health = await SELF.fetch("https://kart.test/api/health");
-    expect(await health.json()).toEqual({ ok: true, env: "local" });
+    expect(await health.json()).toMatchObject({
+      ok: true,
+      env: "local",
+      version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+      commit: expect.any(String),
+    });
   });
 
   it("rate-limits room creation per client address with 429 and Retry-After", async () => {
