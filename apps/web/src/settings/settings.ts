@@ -68,6 +68,19 @@ export type Settings = {
   keys: KeyBindings;
   /** The driving school was finished or skipped. */
   schoolDone: boolean;
+  /** HUD scale (#79): 0.8 compact to 1.3 large. */
+  hudScale: number;
+  /** Text scale (#94). */
+  textScale: number;
+  highContrast: boolean;
+  /** Assists (#93). */
+  autoAccelerate: boolean;
+  steeringAssist: boolean;
+  captions: boolean;
+  touchScale: number;
+  touchOpacity: number;
+  leftHanded: boolean;
+  tiltSteering: boolean;
 };
 
 export const defaultSettings: Settings = {
@@ -87,6 +100,16 @@ export const defaultSettings: Settings = {
   },
   keys: defaultKeyBindings,
   schoolDone: false,
+  hudScale: 1,
+  textScale: 1,
+  highContrast: false,
+  autoAccelerate: false,
+  steeringAssist: false,
+  captions: false,
+  touchScale: 1,
+  touchOpacity: 1,
+  leftHanded: false,
+  tiltSteering: false,
 };
 
 import { noteStorageFailure } from "../storage-health";
@@ -165,6 +188,16 @@ export function sanitiseSettings(value: unknown): Settings {
     },
     keys: raw.keys === undefined ? d.keys : sanitiseKeys(raw.keys),
     schoolDone: flag(raw.schoolDone, d.schoolDone),
+    hudScale: range(raw.hudScale, 0.8, 1.3, d.hudScale),
+    textScale: range(raw.textScale, 0.9, 1.4, d.textScale),
+    highContrast: flag(raw.highContrast, d.highContrast),
+    autoAccelerate: flag(raw.autoAccelerate, d.autoAccelerate),
+    steeringAssist: flag(raw.steeringAssist, d.steeringAssist),
+    captions: flag(raw.captions, d.captions),
+    touchScale: range(raw.touchScale, 0.8, 1.4, d.touchScale),
+    touchOpacity: range(raw.touchOpacity, 0.4, 1, d.touchOpacity),
+    leftHanded: flag(raw.leftHanded, d.leftHanded),
+    tiltSteering: flag(raw.tiltSteering, d.tiltSteering),
   };
 }
 
