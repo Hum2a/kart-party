@@ -9,6 +9,11 @@ import {
 
 type DirectoryEntry = PublicRoom & { refreshedAt?: number };
 
+/** Room creations allowed per client address in one window (#6). */
+export const roomCreationLimit = 12;
+export const roomCreationWindowMs = 10 * 60 * 1000;
+type CreationBucket = { windowStart: number; count: number };
+
 /**
  * The public quick-play list. A lease refresh keeps an unchanged room visible
  * without moving it ahead of a room whose public details actually changed.
@@ -60,6 +65,34 @@ export class RoomDirectory extends DurableObject<Env> {
   }
 
   /** Rooms with space, newest first. Lobbies come before rooms mid-race. */
+  /**
+   * Count one room creation against a hashed client address. The raw address
+   * is never stored. Returns the seconds to wait when the limit is reached,
+   * or 0 when this creation may go ahead.
+   */
+  async claimRoomCreation(addressHash: string, now: number): Promise<number> {
+    const buckets =
+      this.ctx.storage.kv.get<Record<string, CreationBucket>>("creationBuckets") ?? {};
+    for (const [key, bucket] of Object.entries(buckets))
+      if (now - bucket.windowStart >= roomCreationWindowMs) delete buckets[key];
+    const bucket = buckets[addressHash] ?? { windowStart: now, count: 0 };
+    if (bucket.count >= roomCreationLimit) {
+      this.ctx.storage.kv.put("creationBuckets", buckets);
+      return Math.max(
+        1,
+        Math.ceil((bucket.windowStart + roomCreationWindowMs - now) / 1000),
+      );
+    }
+    bucket.count += 1;
+    buckets[addressHash] = bucket;
+    // Bound storage even under a flood of distinct addresses.
+    const entries = Object.entries(buckets)
+      .sort((a, b) => b[1].windowStart - a[1].windowStart)
+      .slice(0, 500);
+    this.ctx.storage.kv.put("creationBuckets", Object.fromEntries(entries));
+    return 0;
+  }
+
   async list(now: number): Promise<PublicRoom[]> {
     const order = { lobby: 0, results: 1, countdown: 2, racing: 3 } as const;
     return [...this.rooms().values()]

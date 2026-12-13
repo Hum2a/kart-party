@@ -16,6 +16,17 @@ export async function createRoom(
     const body = (await response.json()) as { code?: unknown; message?: unknown };
     const code = roomCodeSchema.safeParse(body.code);
     if (response.ok && code.success) return { ok: true, code: code.data };
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      const wait =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? ` Try again in about ${Math.max(1, Math.ceil(retryAfter / 60))} minute${retryAfter > 60 ? "s" : ""}.`
+          : " Please wait a little and try again.";
+      return {
+        ok: false,
+        message: `Lots of rooms have been created just now.${wait}`,
+      };
+    }
     return {
       ok: false,
       message:
