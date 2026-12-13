@@ -26,7 +26,7 @@ const kib = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 
 console.log(`Initial JavaScript: ${kib(initialBytes)} gzip`);
 console.log(`Largest JavaScript chunk: ${largest.file}, ${kib(largest.bytes)} gzip`);
-if (initialBytes > 190 * 1024 || largest.bytes > 215 * 1024) {
-  console.error("JavaScript exceeds the 190 KiB initial or 215 KiB chunk gzip budget.");
+if (initialBytes > 180 * 1024 || largest.bytes > 195 * 1024) {
+  console.error("JavaScript exceeds the 180 KiB initial or 195 KiB chunk gzip budget.");
   process.exitCode = 1;
 }

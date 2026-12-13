@@ -120,7 +120,9 @@ describe("offline worker", () => {
     const first = run(files);
     expect(first.fileName).toBe("sw.js");
     expect(first.source).toContain('"/assets/index-a.js"');
-    expect(first.source).toContain('"/assets/app.css"');
+    // Core shell only: non-entry CSS is runtime-cached on first use (#33).
+    expect(first.source).not.toContain('"/assets/app.css"');
+    expect(first.source).toContain("RUNTIME_LIMIT");
     expect(first.source).toContain('"/manifest.webmanifest"');
     expect(first.source).toContain('"/icons/icon-512.png"');
     expect(first.source).not.toContain("x.js.map");

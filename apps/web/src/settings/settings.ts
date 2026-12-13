@@ -41,8 +41,13 @@ export type CameraDistance = "close" | "normal" | "far";
 export type ShadowMode = "auto" | "on" | "off";
 export type TouchLayout = "auto" | "pad" | "slider";
 
+export type FrameCap = "auto" | "30" | "45" | "60" | "uncapped";
 export type Settings = {
   graphics: GraphicsMode;
+  /** Frame-rate cap for the race view (#31). */
+  frameCap: FrameCap;
+  /** Battery saver: 30 fps, lower resolution scale, fewer effects (#31). */
+  batterySaver: boolean;
   /** Auto draws shadows at high and balanced detail, not at low. */
   shadows: ShadowMode;
   camera: CameraDistance;
@@ -64,6 +69,8 @@ export type Settings = {
 
 export const defaultSettings: Settings = {
   graphics: "auto",
+  frameCap: "auto",
+  batterySaver: false,
   shadows: "auto",
   camera: "normal",
   motion: "system",
@@ -140,6 +147,8 @@ export function sanitiseSettings(value: unknown): Settings {
   const d = defaultSettings;
   return {
     graphics: pick(raw.graphics, ["auto", "high", "low"], d.graphics),
+    frameCap: pick(raw.frameCap, ["auto", "30", "45", "60", "uncapped"], d.frameCap),
+    batterySaver: flag(raw.batterySaver, d.batterySaver),
     shadows: pick(raw.shadows, ["auto", "on", "off"], d.shadows),
     camera: pick(raw.camera, ["close", "normal", "far"], d.camera),
     motion: pick(raw.motion, ["system", "reduce"], d.motion),

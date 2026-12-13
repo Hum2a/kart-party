@@ -15,12 +15,18 @@ import {
   polylineTrack,
   type KartLookPreset,
 } from "@kart-party/game";
-import { createNativeKartLook, type KartLookStats } from "./look-renderer";
+import type { createNativeKartLook, KartLookStats } from "./look-renderer";
 import { useKartDrivers, type KartDrivers } from "./drivers-context";
 import {
+  adaptiveScale,
+  createAdaptiveQuality,
   createFrameProbe,
   displayPixelRatioLimit,
+  mobileDefaults,
+  rememberScaleIndex,
+  rememberedScaleIndex,
   safeGraphicsProfile,
+  stepAdaptiveQuality,
   type GraphicsTier,
   type FrameHealth,
 } from "./graphics";
@@ -88,10 +94,12 @@ export default function KartCanvas({
   const camera = useSetting((value) => value.camera);
   const shadows = useSetting((value) => value.shadows);
   const colourSafe = useSetting((value) => value.colourSafe);
-  const view = useRef({ camera, shadows, colourSafe });
+  const frameCapSetting = useSetting((value) => value.frameCap);
+  const batterySaver = useSetting((value) => value.batterySaver);
+  const view = useRef({ camera, shadows, colourSafe, frameCapSetting, batterySaver });
   useEffect(() => {
-    view.current = { camera, shadows, colourSafe };
-  }, [camera, shadows, colourSafe]);
+    view.current = { camera, shadows, colourSafe, frameCapSetting, batterySaver };
+  }, [camera, shadows, colourSafe, frameCapSetting, batterySaver]);
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const [vehicleState, setVehicleState] = useState<
@@ -250,6 +258,8 @@ export default function KartCanvas({
     let lastView: typeof view.current | undefined;
     let lastLook = lookConfig.current;
     let look: ReturnType<typeof createNativeKartLook> | undefined;
+    let lookFactory: typeof createNativeKartLook | undefined;
+    let lookLoading = false;
     let configuredLook: KartLookPreset | undefined;
     let lastLookReport = 0;
     let boost = 0;
@@ -257,6 +267,8 @@ export default function KartCanvas({
     let sampleTime = 0,
       sampleKey = "";
     const probe = createFrameProbe();
+    let adaptive = createAdaptiveQuality(rememberedScaleIndex());
+    let lastAdaptiveAt = 0;
     const resize = new ResizeObserver(() => {
       const width = Math.max(1, root.clientWidth),
         height = Math.max(1, root.clientHeight),
@@ -312,12 +324,47 @@ export default function KartCanvas({
       // Host frame cap; "auto" keeps Low at a battery-friendly 30 fps and
       // draws richer tiers at 60 so prediction looks smooth.
       const feel = resolveKartSettings(live.current.settings);
-      const frameMs =
-        feel.frameCap === "30" || (feel.frameCap === "auto" && profile.tier === "low")
-          ? 1000 / 30
-          : 1000 / 60;
+      // The player's own frame cap (#31) wins over the host's; battery saver
+      // forces 30. Auto keeps Low at 30 and richer tiers at 60; mobile Auto
+      // seeds from the device defaults (#88).
+      const userCap = view.current.batterySaver ? "30" : view.current.frameCapSetting;
+      const autoCap = mobile
+        ? mobileDefaults({ mobile, width: root.clientWidth }).frameCap
+        : profile.tier === "low"
+          ? "30"
+          : "60";
+      const cap =
+        userCap !== "auto"
+          ? userCap
+          : feel.frameCap === "30" || profile.tier === "low"
+            ? "30"
+            : autoCap;
+      const frameMs = cap === "uncapped" ? 0 : 1000 / Number(cap);
       circuit.setGlide(feel.glide !== "off");
-      if (mobile && lastFrame && now - lastFrame < frameMs - 1) return;
+      if (lastFrame && frameMs > 0 && now - lastFrame < frameMs - 1) return;
+      // Adaptive resolution (#29): feed real frame times, apply scale steps
+      // to the pixel ratio, remember where this device settled.
+      if (lastFrame && !reduced.current) {
+        const before = adaptive.scaleIndex;
+        adaptive = stepAdaptiveQuality(adaptive, now - lastFrame);
+        const saverIndex = view.current.batterySaver ? 2 : 0;
+        const effective = Math.max(adaptive.scaleIndex, saverIndex);
+        if (effective !== before || now - lastAdaptiveAt > 10000) {
+          lastAdaptiveAt = now;
+          rememberScaleIndex(adaptive.scaleIndex);
+          renderer.setPixelRatio(
+            profile.pixelRatio *
+              (effective === adaptive.scaleIndex
+                ? adaptiveScale(adaptive)
+                : [1, 0.9, 0.8, 0.7, 0.6][effective]!),
+          );
+          renderer.setSize(
+            Math.max(1, root.clientWidth),
+            Math.max(1, root.clientHeight),
+            false,
+          );
+        }
+      }
       const delta = lastFrame ? (now - lastFrame) / 1000 : 1 / 60;
       lastFrame = now;
       if (lastView !== view.current) {
@@ -420,8 +467,16 @@ export default function KartCanvas({
       );
       renderer.domElement.dataset.vfxSampleMs = String(displayRace.elapsedMs);
       renderer.domElement.dataset.vfxPaused = String(effects.current.paused);
-      if (lookConfig.current.preset && !look)
-        look = createNativeKartLook(THREE, renderer, {
+      // Post-processing loads only on tiers/presets that use it (#25).
+      if (lookConfig.current.preset && !lookFactory && !lookLoading) {
+        lookLoading = true;
+        void import("./look-renderer").then((module) => {
+          lookFactory = module.createNativeKartLook;
+          dirty = true;
+        });
+      }
+      if (lookConfig.current.preset && !look && lookFactory)
+        look = lookFactory(THREE, renderer, {
           ground: colour("background"),
           road: colour("surface"),
           accent: colour("accent"),

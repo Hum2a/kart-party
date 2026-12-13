@@ -1,3 +1,4 @@
+import { usePreloadRaceChunk } from "../kart/preload-race";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
@@ -43,6 +44,7 @@ import { SoundButton } from "../audio/SoundSettings";
 import { lookupRoom, type RoomLookup } from "../api/rooms";
 
 export function RoomPage() {
+  usePreloadRaceChunk();
   const params = useParams();
   const code = roomCodeSchema.safeParse(params.code ?? "");
   const [identity, setIdentity] = useState<Identity | null>(() => {

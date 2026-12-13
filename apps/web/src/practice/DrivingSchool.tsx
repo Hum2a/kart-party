@@ -1,3 +1,4 @@
+import { usePreloadRaceChunk } from "../kart/preload-race";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { kartNeutral, type KartControls, type KartInput } from "@kart-party/game";
@@ -30,6 +31,7 @@ const touchScreen = () =>
  * items on and no other karts. Nothing here is saved as a best time.
  */
 export function DrivingSchool() {
+  usePreloadRaceChunk();
   useMusic("menu");
   const reduced = usePrefersReducedMotion();
   const keys = useSetting((value) => value.keys);
