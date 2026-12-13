@@ -831,6 +831,50 @@ describe("online polish", () => {
     expect(await ada.client.next("error")).toMatchObject({ code: "bad-request" });
   });
 
+  it("passes preset phrases and stores anonymous report notes (#103)", async () => {
+    const code = await createRoom();
+    const ada = await join(code, "Ada");
+    const bo = await join(code, "Bo");
+    ada.client.send({ type: "phrase", phrase: "good-race" });
+    expect(await bo.client.next("phrase")).toMatchObject({
+      playerId: ada.welcome.playerId,
+      phrase: "good-race",
+    });
+    // Free text is not a phrase: the fixed vocabulary is the whole of chat.
+    ada.client.send({ type: "phrase", phrase: "anything at all" });
+    expect(await ada.client.next("error")).toMatchObject({ code: "bad-request" });
+
+    ada.client.send({
+      type: "report",
+      requestId: "rep1",
+      playerId: bo.welcome.playerId,
+    });
+    expect(await ada.client.next("ack", (m) => m.requestId === "rep1")).toMatchObject({
+      ok: true,
+    });
+    // Reporting yourself is refused, and a repeat report adds no second note.
+    ada.client.send({
+      type: "report",
+      requestId: "rep2",
+      playerId: ada.welcome.playerId,
+    });
+    expect(await ada.client.next("ack", (m) => m.requestId === "rep2")).toMatchObject({
+      ok: false,
+    });
+    ada.client.send({
+      type: "report",
+      requestId: "rep3",
+      playerId: bo.welcome.playerId,
+    });
+    await ada.client.next("ack", (m) => m.requestId === "rep3");
+    const notes = await runInDurableObject(roomStub(code), (_instance, state) =>
+      state.storage.kv.get<{ code: string; at: number; playerId: string }[]>("reports"),
+    );
+    expect(notes).toHaveLength(1);
+    expect(notes![0]).toMatchObject({ code, playerId: bo.welcome.playerId });
+    expect(notes![0]).not.toHaveProperty("reporterId");
+  });
+
   it("lists a public room while it is open and drops it when locked", async () => {
     const code = await createRoom();
     const ada = await join(code, "Ada");

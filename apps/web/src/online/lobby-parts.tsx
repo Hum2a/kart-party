@@ -99,11 +99,18 @@ export function PlayerRow({
   view,
   request,
   onNotice,
+  muted = false,
+  onToggleMute,
+  onReport,
 }: {
   player: RoomPlayer;
   view: RoomView;
   request: Request;
   onNotice: (message: string) => void;
+  /** This racer's reactions and phrases are muted on this device (#103). */
+  muted?: boolean;
+  onToggleMute?: (player: RoomPlayer) => void;
+  onReport?: (player: RoomPlayer) => void;
 }) {
   const reduced = usePrefersReducedMotion();
   const host = view.hostId === view.selfId;
@@ -164,6 +171,29 @@ export function PlayerRow({
           </span>
         ) : null}
       </div>
+      {!self && (onToggleMute || onReport) ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {onToggleMute ? (
+            <button
+              type="button"
+              className="lobby-row-action"
+              aria-pressed={muted}
+              onClick={() => onToggleMute(player)}
+            >
+              {muted ? "Unmute" : "Mute"}
+            </button>
+          ) : null}
+          {onReport ? (
+            <button
+              type="button"
+              className="lobby-row-action"
+              onClick={() => onReport(player)}
+            >
+              Report
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {host && !self ? (
         <div className="flex flex-wrap justify-end gap-2">
           {confirming ? (

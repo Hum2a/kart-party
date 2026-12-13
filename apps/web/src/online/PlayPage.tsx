@@ -18,6 +18,10 @@ export function PlayPage() {
   const [nameError, setNameError] = useState("");
   const [codeError, setCodeError] = useState("");
   const [busy, setBusy] = useState<"create" | "create-listed" | "join" | null>(null);
+  // Public Quick Play is on by default (#120); the host can opt out here or
+  // unlist later in the lobby. Names are filtered and there is no free-text
+  // chat, so a listed room stays safe for strangers.
+  const [listed, setListed] = useState(true);
   const online = useOnline();
 
   const checkName = () => {
@@ -89,8 +93,22 @@ export function PlayPage() {
           }}
           error={nameError}
         />
-        <Button disabled={busy !== null || !online} onClick={() => void create(false)}>
-          {busy === "create" ? "Creating…" : "Create a room"}
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-bold">
+          <input
+            type="checkbox"
+            className="size-5 accent-[var(--accent)]"
+            checked={listed}
+            onChange={(event) => setListed(event.target.checked)}
+          />
+          List on quick play
+          <span className="text-sm font-normal text-muted">
+            Strangers can find and join; untick for a friends-only room
+          </span>
+        </label>
+        <Button disabled={busy !== null || !online} onClick={() => void create(listed)}>
+          {busy === "create" || busy === "create-listed"
+            ? "Creating…"
+            : "Create a room"}
         </Button>
       </div>
       <form

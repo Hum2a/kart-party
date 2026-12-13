@@ -13,7 +13,11 @@ in `packages/game/src/nickname.ts`, shared by the web client and the room:
   on the normalised form so nobody can exactly imitate the host.
 - The error copy is polite British English and does not repeat the name back.
 
-The list is deliberately conservative. The final tone — how strict to be, and
-whether mild profanity is allowed between friends in private rooms — is
-Humza's moderation decision; when it lands, update the list and this page
-together.
+Per the moderation decision (#120, made for Humza on 2026-12-13): the
+blocklist is strong, public Quick Play rooms are listed by default (the host
+can opt out), and there is no free-text chat — only emotes and preset cosy
+phrases. Anyone can mute another racer's reactions and phrases on their own
+device, and reporting a racer flags them with a minimal anonymous note kept
+short-term in the room and mutes them for the reporter. The audience is
+general, not specifically children; no accounts exist and no children's data
+is collected.
