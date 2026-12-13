@@ -12,6 +12,7 @@ import type { PolylineTrack } from "./kart-polyline.ts";
 import { polylineTrackLimitMs } from "./kart-route.ts";
 import { ringCourse } from "./kart-course.ts";
 import {
+  applyKartItemHit,
   createKartPowers,
   stepKartPowers,
   useKartPower,
@@ -960,6 +961,17 @@ function applyUsePower(race: KartRace, driver: Driver, elapsedMs: number): boole
   );
   if (!used) return false;
   driver.power = used.powers;
+  if (item === "gust") {
+    // A gust shoves rivals close behind; shields and post-hit grace apply.
+    for (const rival of race.drivers) {
+      if (rival === driver || rival.status !== "RACING" || !rival.power) continue;
+      const dx = rival.x - driver.x,
+        dz = rival.z - driver.z;
+      const behind = -(dx * Math.cos(driver.heading) + dz * Math.sin(driver.heading));
+      if (behind > 0 && behind < 14 && Math.hypot(dx, dz) < 16)
+        rival.power = applyKartItemHit(rival.power, elapsedMs).powers;
+    }
+  }
   if (used.oil) race.oils = [...(race.oils ?? []), used.oil].slice(-64);
   if (race.itemsWorld)
     race.itemsWorld = noteKartItemEvent(race.itemsWorld, {

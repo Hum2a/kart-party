@@ -96,6 +96,22 @@ export default function KartCanvas({
   const colourSafe = useSetting((value) => value.colourSafe);
   const frameCapSetting = useSetting((value) => value.frameCap);
   const batterySaver = useSetting((value) => value.batterySaver);
+  const lookBackKeys = useSetting((value) => value.keys.lookBack);
+  const lookBack = useRef(false);
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      if (lookBackKeys.includes(event.key.toLowerCase())) lookBack.current = true;
+    };
+    const up = (event: KeyboardEvent) => {
+      if (lookBackKeys.includes(event.key.toLowerCase())) lookBack.current = false;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [lookBackKeys]);
   const view = useRef({ camera, shadows, colourSafe, frameCapSetting, batterySaver });
   useEffect(() => {
     view.current = { camera, shadows, colourSafe, frameCapSetting, batterySaver };
@@ -448,6 +464,7 @@ export default function KartCanvas({
           reduced.current,
           boost,
           cameraDistanceScale[view.current.camera],
+          lookBack.current,
         );
         camera.position.set(...framing.position);
         camera.lookAt(...framing.target);

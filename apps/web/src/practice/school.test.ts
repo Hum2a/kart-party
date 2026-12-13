@@ -51,6 +51,12 @@ describe("driving school", () => {
     p = advanceSchool(p, { ...idle, itemHeld: true }, 100);
     expect(schoolSteps[p.step]).toBe("item");
     p = advanceSchool(p, { ...idle, itemUsed: true }, 100);
+    expect(schoolSteps[p.step]).toBe("rocket-start");
+    p = advanceSchool(p, { ...idle, launched: true }, 100);
+    expect(schoolSteps[p.step]).toBe("ramp");
+    p = advanceSchool(p, { ...idle, airborne: true }, 100);
+    expect(schoolSteps[p.step]).toBe("slipstream");
+    p = advanceSchool(p, { ...idle, slipstreaming: true }, 100);
     expect(schoolSteps[p.step]).toBe("recover");
     p = advanceSchool(p, { ...idle, recovered: true }, 100);
     expect(schoolDone(p)).toBe(true);

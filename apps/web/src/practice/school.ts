@@ -8,6 +8,9 @@ export const schoolSteps = [
   "drift",
   "boost",
   "item",
+  "rocket-start",
+  "ramp",
+  "slipstream",
   "recover",
 ] as const;
 export type SchoolStep = (typeof schoolSteps)[number];
@@ -19,6 +22,9 @@ export const schoolTitle: Record<SchoolStep, string> = {
   drift: "Drift",
   boost: "Boost",
   item: "Use an item",
+  "rocket-start": "Rocket start",
+  ramp: "Ramps and tricks",
+  slipstream: "Slipstream",
   recover: "Back on the track",
 };
 
@@ -36,6 +42,9 @@ export type SchoolSample = {
   itemUsed: boolean;
   /** The room accepted a recovery since the last sample. */
   recovered: boolean;
+  launched?: boolean;
+  airborne?: boolean;
+  slipstreaming?: boolean;
 };
 
 export type SchoolProgress = {
@@ -110,6 +119,12 @@ export function advanceSchool(
       return sample.boosting ? next(progress) : progress;
     case "item":
       return sample.itemUsed ? next(progress) : progress;
+    case "rocket-start":
+      return sample.launched ? next(progress) : progress;
+    case "ramp":
+      return sample.airborne ? next(progress) : progress;
+    case "slipstream":
+      return sample.slipstreaming ? next(progress) : progress;
     case "recover":
       return sample.recovered ? next(progress) : progress;
   }
@@ -152,6 +167,12 @@ export function schoolInstruction(
       return touch
         ? "You have an item. Tap its Use button to fire it."
         : `You have an item. Press ${gamepad ? "X (left face button)" : k("item")} to use it.`;
+    case "rocket-start":
+      return "Restart the lesson race and press accelerate just as GO lands for a rocket start boost.";
+    case "ramp":
+      return "Hit a ramp at speed, press Drift in the air for a trick, and land cleanly for an air boost.";
+    case "slipstream":
+      return "Tuck in behind a rival kart and stay in their wake until the slipstream charge fills.";
     case "recover":
       return touch
         ? "Lost, stuck or facing the wrong way? Tap Back to track to return to the road."

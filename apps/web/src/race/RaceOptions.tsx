@@ -18,7 +18,7 @@ export type RaceRules = Pick<
 const itemNotes = {
   off: "No item boxes",
   classic: "Turbo, Bubble shield, Oil slick",
-  all: "All seven, catch-up luck",
+  all: "All nine, catch-up luck",
 } as const;
 
 export function RaceOptions({

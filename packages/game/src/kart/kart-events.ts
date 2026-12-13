@@ -75,7 +75,7 @@ export const kartPresentationV3Schema = z
     items: z
       .object({
         version: z.literal(2),
-        allowed: z.array(kartItemSchema).max(7),
+        allowed: z.array(kartItemSchema).max(9),
         spawning: z.boolean(),
         heldItem: kartItemSchema.nullable(),
         projectiles: z.array(kartProjectilePoseSchema).max(64),

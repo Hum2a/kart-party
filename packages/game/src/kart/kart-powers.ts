@@ -7,6 +7,8 @@ export const kartItemSchema = z.enum([
   ...kartLegacyItems,
   ...kartProjectileKinds,
   "treat",
+  "magnet",
+  "gust",
 ]);
 export type KartItem = z.infer<typeof kartItemSchema>;
 export const kartItemNames: Record<KartItem, string> = {
@@ -17,6 +19,8 @@ export const kartItemNames: Record<KartItem, string> = {
   bomb: "Bomb",
   homing: "Homing bolt",
   treat: "Treats boost",
+  magnet: "Magnet",
+  gust: "Gust",
 };
 export function legacyKartItem(item: KartItem | null | undefined) {
   return item === "turbo" || item === "shield" || item === "oil" ? item : null;
@@ -40,6 +44,8 @@ export type KartPowers = {
   hits: string[];
   /** Active-time damage grace for the expanded item rules, absent in older races. */
   damageUntil?: number;
+  /** Magnet active: item boxes collect from further away. */
+  magnetUntil?: number;
 };
 export const createKartPowers = (): KartPowers => ({
   item: null,
@@ -121,6 +127,10 @@ export function kartItemWeight(item: KartItem, standing: number): number {
     case "oil":
     case "shield":
       return 3 - 2.4 * s;
+    case "magnet":
+      return 1.2 + s;
+    case "gust":
+      return 2.2 - 1.4 * s;
   }
 }
 /** A deterministic weighted pick: the same seed, collection and standing give the same item. */
@@ -166,7 +176,10 @@ export function stepKartPowers(
   const allowed = options?.allowed ?? kartLegacyItems;
   if (!next.item && allowed.length)
     for (const box of boxes) {
-      if ((next.cooldowns[box.id] ?? 0) > now || !nearSegment(from, to, box, 2.2))
+      if (
+        (next.cooldowns[box.id] ?? 0) > now ||
+        !nearSegment(from, to, box, (next.magnetUntil ?? 0) > now ? 5 : 2.2)
+      )
         continue;
       let hash = 0;
       for (const c of seed) hash = (Math.imul(hash, 31) + c.charCodeAt(0)) >>> 0;
@@ -214,13 +227,20 @@ export function useKartPower(
     (prior.item !== "turbo" &&
       prior.item !== "shield" &&
       prior.item !== "oil" &&
-      prior.item !== "treat")
+      prior.item !== "treat" &&
+      prior.item !== "magnet" &&
+      prior.item !== "gust")
   )
     return;
   const powers = { ...prior, item: null };
   if (prior.item === "turbo") powers.turboUntil = now + 1200;
   if (prior.item === "treat") powers.turboUntil = Math.max(prior.turboUntil, now + 600);
   if (prior.item === "shield") powers.shieldUntil = now + 5000;
+  if (prior.item === "magnet") {
+    powers.magnetUntil = now + 6000;
+    powers.turboUntil = Math.max(prior.turboUntil, now + 700);
+  }
+  if (prior.item === "gust") powers.slowedUntil = 0;
   return {
     powers,
     ...(prior.item === "oil"
