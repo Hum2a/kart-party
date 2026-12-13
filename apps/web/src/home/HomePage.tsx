@@ -48,6 +48,9 @@ export function HomePage() {
             </span>
           )}
         </LinkButton>
+        <LinkButton to="/help" variant="secondary" className="min-h-10 px-3 text-base">
+          Help
+        </LinkButton>
         <LinkButton
           to="/settings"
           variant="secondary"

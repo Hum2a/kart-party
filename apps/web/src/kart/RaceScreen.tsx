@@ -15,7 +15,12 @@ import { PowerUpControl } from "./PowerUpControl";
 import { Button } from "../ui/primitives";
 import { DriftGauge } from "./DriftGauge";
 import { useCallback, useState, useEffect, useRef, type ReactNode } from "react";
-import { isOpenKartRace, kartNeutral, resolveKartSettings } from "@kart-party/game";
+import {
+  connectionQuality,
+  isOpenKartRace,
+  kartNeutral,
+  resolveKartSettings,
+} from "@kart-party/game";
 import { createSelfPrediction } from "./self-prediction";
 import { KartCountdown } from "./KartCountdown";
 import { useKartContactFeedback } from "./useKartContactFeedback";
@@ -290,6 +295,12 @@ export function RaceScreen({
       ) : null}
       {layout === "grid" || layout === "race" ? (
         <div className="kart-race-status" role="status" aria-live="polite">
+          <p className="text-xs text-muted">
+            Connection: {connectionQuality(serverRoundTrip())}
+            {serverRoundTrip() !== undefined
+              ? ` · ${Math.round(serverRoundTrip()!)} ms`
+              : ""}
+          </p>
           <AnimatePresence initial={false} mode="wait">
             {raceNotice ? (
               <motion.p

@@ -45,10 +45,17 @@ export function QuickPlay({
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
-  const shown = (rooms ?? []).filter(
-    (room) =>
-      filter === "all" || (filter === "racing" ? watchOnly(room) : !watchOnly(room)),
-  );
+  const shown = (rooms ?? [])
+    .filter(
+      (room) =>
+        filter === "all" || (filter === "racing" ? watchOnly(room) : !watchOnly(room)),
+    )
+    .sort(
+      (a, b) =>
+        Number(watchOnly(a)) - Number(watchOnly(b)) ||
+        b.players - a.players ||
+        (b.openSeats ?? 0) - (a.openSeats ?? 0),
+    );
   const refresh = useCallback(async () => {
     setLoading(true);
     const result = await listPublicRooms(fetcher);
