@@ -87,7 +87,7 @@ A branch is a second way between two points on the lap, with its own walls; the 
 
 - **Shortcut** (gravel): **Building site** on Neon Blocks (`56.6 m` instead of `72.2 m` of road) and **Goat track** on Summit Switchback (`63.6 m` instead of `82.2 m`). Without a boost the gravel bogs you down and the road is quicker; with a Turbo, a Treat or a drift boost the shortcut wins. A test drives both lines to prove it.
 - **Alternate route** (road): the **Boardwalk** across the bay on Sunset Strand, `215 m` against `287 m` round the headland. It is narrow and has a crab on it; the headland has a boost lane.
-- **Lap progress**: a branch maps its own length onto the stretch of lap it replaces, and eases from the main road's reading over `8 m` as a kart leaves the road, so the ordered lap gates accept a branch exactly as they accept the road. CPU racers keep to the main road.
+- **Lap progress**: a branch maps its own length onto the stretch of lap it replaces, and eases from the main road's reading over `8 m` as a kart leaves the road, so the ordered lap gates accept a branch exactly as they accept the road. CPU racers take a branch when boosted, as their personality allows.
 - **Item boxes**: the race view carries at most `24`, so no course may have more.
 
 ---
@@ -134,6 +134,10 @@ Up to `7` deterministic CPU drivers can fill empty grid slots (they take finishi
 | `cpu-7` | **CPU Ziggy Zoom**   |    `0.86`    |
 
 Each skill is multiplied by the race's CPU difficulty (`easy 0.82`, `normal 1`, `hard 1.12`). A CPU's top speed is `30 m/s × skill` on polyline tracks (`12 m/s` on the ring), times the engine class factor.
+
+Every CPU also has a personality (`kartCpuPersonalities`): a racing line (inside or wide), aggression, an item style (eager, patient or defensive), shortcut risk, a mistake rate and how much they love drifting, plus a one-line bio. The trait shows beside their name on the results screen.
+
+CPUs drift through bends tight enough to charge a boost and release as the bend opens, aim for boost pads coming up on the route, and take shortcuts or alternate routes when a boost is running and their seeded per-lap roll and risk appetite allow. They collect items from boxes by the same position-weighted table as humans and use them by simple rules: turbo on straights, shield or oil with a rival behind, projectiles with a target in range. Higher skill means less hesitation, so Easy CPUs use items less often than Hard ones. Everything is seeded and deterministic — no `Date.now()` in `packages/game`.
 
 ---
 

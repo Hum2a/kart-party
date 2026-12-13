@@ -71,6 +71,7 @@ import {
   stepSlipstream,
 } from "./kart-slipstream.ts";
 import {
+  cpuShouldUseItem,
   isKartCpuId,
   kartCpuInput,
   kartCpuMax,
@@ -838,6 +839,69 @@ export function reduceKartTimeline(
   return settleRace(next);
 }
 
+/**
+ * Use the item a driver is holding, mutating the (already copied) race.
+ * Shared by human intents and CPU decisions so both follow identical rules.
+ * Returns false when the item cannot be used right now.
+ */
+function applyUsePower(race: KartRace, driver: Driver, elapsedMs: number): boolean {
+  const item = driver.power?.item;
+  if (!item || driver.status !== "RACING") return false;
+  if (
+    race.itemRules?.version === 2 &&
+    (item === "tennis" || item === "bomb" || item === "homing")
+  ) {
+    if (!race.itemsWorld) return false;
+    const actors = itemActors(race),
+      owner = actors.find((row) => row.playerId === driver.playerId)!;
+    if (item === "homing" && !selectKartTarget(owner, actors)) {
+      driver.power = useKartPower(
+        { ...owner.power, item: "treat" },
+        driver.playerId,
+        driver,
+        elapsedMs,
+      )!.powers;
+      race.itemsWorld = noteKartItemEvent(race.itemsWorld, {
+        kind: "use",
+        item,
+        playerId: driver.playerId,
+        atMs: elapsedMs,
+        projectileId: "all",
+      });
+      return true;
+    }
+    const launched = launchKartProjectile(
+      race.itemsWorld,
+      item,
+      owner,
+      actors,
+      itemContext(race),
+    );
+    if (!launched.accepted) return false;
+    race.itemsWorld = launched.world;
+    driver.power = { ...owner.power, item: null };
+    return true;
+  }
+  const used = useKartPower(
+    driver.power ?? createKartPowers(),
+    driver.playerId,
+    driver,
+    elapsedMs,
+  );
+  if (!used) return false;
+  driver.power = used.powers;
+  if (used.oil) race.oils = [...(race.oils ?? []), used.oil].slice(-64);
+  if (race.itemsWorld)
+    race.itemsWorld = noteKartItemEvent(race.itemsWorld, {
+      kind: "use",
+      item,
+      playerId: driver.playerId,
+      atMs: elapsedMs,
+      projectileId: "all",
+    });
+  return true;
+}
+
 /** Room reducer. Device timing is an explicit opt-in; points remain room-owned. */
 export function reduceKart(
   race: KartRace,
@@ -941,60 +1005,7 @@ export function reduceKart(
   if (event.type === "use-power") {
     if (!race.powerUpVersion || !driver || driver.status !== "RACING") return race;
     if (kartItemRefusal(race, event.playerId)) return race;
-    const item = driver.power?.item;
-    if (!item) return race;
-    if (
-      next.itemRules?.version === 2 &&
-      (item === "tennis" || item === "bomb" || item === "homing")
-    ) {
-      const actors = itemActors(next),
-        owner = actors.find((row) => row.playerId === event.playerId)!;
-      if (item === "homing" && !selectKartTarget(owner, actors)) {
-        driver.power = useKartPower(
-          { ...owner.power, item: "treat" },
-          driver.playerId,
-          driver,
-          race.elapsedMs,
-        )!.powers;
-        next.itemsWorld = noteKartItemEvent(next.itemsWorld!, {
-          kind: "use",
-          item,
-          playerId: driver.playerId,
-          atMs: race.elapsedMs,
-          projectileId: "all",
-        });
-        return next;
-      }
-      const launched = launchKartProjectile(
-        next.itemsWorld!,
-        item,
-        owner,
-        actors,
-        itemContext(next),
-      );
-      if (!launched.accepted) return race;
-      next.itemsWorld = launched.world;
-      driver.power = { ...owner.power, item: null };
-      return next;
-    }
-    const used = useKartPower(
-      driver.power ?? createKartPowers(),
-      driver.playerId,
-      driver,
-      race.elapsedMs,
-    );
-    if (!used) return race;
-    driver.power = used.powers;
-    if (used.oil) next.oils = [...(next.oils ?? []), used.oil].slice(-64);
-    if (next.itemsWorld)
-      next.itemsWorld = noteKartItemEvent(next.itemsWorld, {
-        kind: "use",
-        item,
-        playerId: driver.playerId,
-        atMs: race.elapsedMs,
-        projectileId: "all",
-      });
-    return next;
+    return applyUsePower(next, driver, race.elapsedMs) ? next : race;
   }
   if (event.type === "recover") {
     if (
@@ -1088,6 +1099,10 @@ function stepDriver(
       elapsed,
       d.number,
       kartSpeedFactor[race?.speedClass ?? "100"],
+      {
+        boosting: d.boostMs > 0 || (d.power?.turboUntil ?? 0) > elapsed,
+        lap: d.lap?.crossingsMs.length ?? 1,
+      },
     );
     d.inputUntil = elapsed + 400;
     // A CPU kart stuck against a barrier goes back to its last safe point.
@@ -1157,8 +1172,8 @@ function stepDriver(
         d.playerId,
         body,
         next,
-        // CPU karts drive through item boxes without collecting.
-        d.cpu || (next.height ?? 0) > 0 || race?.itemsWorld?.spawning === false
+        // CPU karts collect from item boxes by the same table as everyone (#35).
+        (next.height ?? 0) > 0 || race?.itemsWorld?.spawning === false
           ? []
           : (track?.itemBoxes ?? ringItemBoxes),
         (next.height ?? 0) > 0 ? [] : oils,
@@ -1225,6 +1240,36 @@ function stepDriver(
       // Zero is stored as absent, so a kart that never drafts keeps its old shape.
       d.draftMs = draft.draftMs || undefined;
       d.slipstreamMs = draft.slipstreamMs || undefined;
+    }
+    // CPU item use (#35): same use path as a human intent, decided by the
+    // seeded rules in kart-cpu.ts. Only in a race with items switched on.
+    if (d.cpu && race && d.power?.item && race.powerUpVersion) {
+      let aheadM: number | undefined;
+      let behindM: number | undefined;
+      for (const other of race.drivers) {
+        if (other.playerId === d.playerId || other.status !== "RACING") continue;
+        const dx = other.x - d.x;
+        const dz = other.z - d.z;
+        const distance = Math.hypot(dx, dz);
+        const forward = dx * Math.cos(d.heading) + dz * Math.sin(d.heading);
+        if (forward > 0) aheadM = Math.min(aheadM ?? Infinity, distance);
+        else behindM = Math.min(behindM ?? Infinity, distance);
+      }
+      const bendSharpness = Math.abs(d.input.steer);
+      if (
+        cpuShouldUseItem({
+          item: d.power.item,
+          skill: d.skill ?? 0.88,
+          index: d.number,
+          elapsedMs: elapsed,
+          collections: d.power.collections,
+          aheadM,
+          behindM,
+          bendSharpness,
+          speed: d.speed,
+        })
+      )
+        applyUsePower(race, d, elapsed);
     }
   } else {
     const drifting = input.drift && Math.abs(input.steer) > 0.15 && d.speed > 5;

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { lapDurations, type RaceResult } from "@kart-party/game";
+import { kartCpuPersonalities, lapDurations, type RaceResult } from "@kart-party/game";
 import { formatRaceTime } from "../practice/records";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { dnfReasonLabel } from "./result-copy";
