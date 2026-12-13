@@ -71,7 +71,19 @@ it("restores a cup from the completed round and preserves its setup", () => {
   };
   expect(writeSavedCup(saved)).toBe(true);
   const restored = readSavedCup();
-  expect(restored).toEqual({ status: "ready", value: saved });
+  expect(restored).toEqual({
+    status: "ready",
+    value: {
+      ...saved,
+      setup: {
+        ...saved.setup,
+        mirror: false,
+        weather: "dry",
+        bumping: true,
+        itemFrequency: "normal",
+      },
+    },
+  });
   if (restored.status === "ready")
     expect(grandPrixNextTrack(restored.value.cup)).toBe("parkside-v1");
   expect(clearSavedCup()).toBe(true);

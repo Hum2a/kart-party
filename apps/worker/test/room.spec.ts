@@ -306,6 +306,10 @@ describe("KartRoom", () => {
       speedClass: "100",
       mode: "race",
       cupId: "starter-cup",
+      mirror: false,
+      weather: "dry",
+      bumping: true,
+      itemFrequency: "normal",
     });
     ada.client.send({
       type: "settings",
@@ -480,6 +484,10 @@ describe("phase 1 options", () => {
       speedClass: "100",
       mode: "race",
       cupId: "starter-cup",
+      mirror: false,
+      weather: "dry",
+      bumping: true,
+      itemFrequency: "normal",
     });
   });
 });

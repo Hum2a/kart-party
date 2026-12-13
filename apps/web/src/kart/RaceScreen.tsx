@@ -295,12 +295,12 @@ export function RaceScreen({
       ) : null}
       {layout === "grid" || layout === "race" ? (
         <div className="kart-race-status" role="status" aria-live="polite">
-          <p className="text-xs text-muted">
-            Connection: {connectionQuality(serverRoundTrip())}
-            {serverRoundTrip() !== undefined
-              ? ` · ${Math.round(serverRoundTrip()!)} ms`
-              : ""}
-          </p>
+          {serverRoundTrip() !== undefined ? (
+            <p className="text-xs text-muted">
+              Connection: {connectionQuality(serverRoundTrip())} ·{" "}
+              {Math.round(serverRoundTrip()!)} ms
+            </p>
+          ) : null}
           <AnimatePresence initial={false} mode="wait">
             {raceNotice ? (
               <motion.p

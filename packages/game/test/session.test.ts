@@ -232,7 +232,7 @@ describe("phase 1 race options", () => {
     expect(all.race.itemRules).toMatchObject({ version: 2, luck: "position" });
     expect(
       all.race.itemRules?.version === 2 && all.race.itemRules.allowed,
-    ).toHaveLength(7);
+    ).toHaveLength(9);
     // Older rooms stored a boolean.
     expect(RaceSession.create({ ...setup, items: true }).race.itemRules).toMatchObject({
       version: 2,
