@@ -68,6 +68,41 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
+/* Wind lines either side of the slipstream label (#44). */
+.kart-race-slip::before,
+.kart-race-slip::after {
+  content: "";
+  display: inline-block;
+  width: 1.6rem;
+  height: 0.55rem;
+  vertical-align: middle;
+  background: repeating-linear-gradient(
+    to bottom,
+    currentColor 0 2px,
+    transparent 2px 5px
+  );
+  opacity: 0.55;
+}
+.kart-race-slip::before {
+  margin-right: 0.45rem;
+}
+.kart-race-slip::after {
+  margin-left: 0.45rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kart-race-slip[data-phase="active"]::before,
+  .kart-race-slip[data-phase="active"]::after {
+    animation: kart-wind 0.45s linear infinite;
+  }
+}
+@keyframes kart-wind {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -1.6rem;
+  }
+}
 .kart-race-banner {
   position: absolute;
   left: 50%;

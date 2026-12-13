@@ -104,8 +104,11 @@ export function useRaceFeedback(
     if (!same) seenHits.current.clear();
     if (same && open && self && was) {
       const tier = self.driftLevel ?? 0;
-      if (tier > (was.driftLevel ?? 0))
+      if (tier > (was.driftLevel ?? 0)) {
         audio.cue(`drift-${Math.min(3, tier)}` as SfxName);
+        // The tier-reached moment in the hand as well as the ear (#42).
+        buzz(15 + tier * 10);
+      }
       if (self.boostRemainingMs > 0 && was.boostRemainingMs === 0)
         audio.cue(`boost-${Math.max(1, Math.min(3, self.boostLevel || 1))}` as SfxName);
       if (self.contact && !was.contact) audio.cue("bump");

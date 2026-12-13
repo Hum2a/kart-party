@@ -301,7 +301,8 @@ it("centralises short damage immunity without altering original powers by defaul
   expect(hit.hit).toBe(true);
   expect(hit.powers.turboUntil).toBe(0);
   expect(applyKartItemHit(hit.powers, 1200).immune).toBe(true);
-  expect(applyKartItemHit(hit.powers, 1300).hit).toBe(true);
+  expect(applyKartItemHit(hit.powers, 1999).immune).toBe(true);
+  expect(applyKartItemHit(hit.powers, 2000).hit).toBe(true);
   expect(original.turboUntil).toBe(4000);
   expect(original.damageUntil).toBeUndefined();
 });
