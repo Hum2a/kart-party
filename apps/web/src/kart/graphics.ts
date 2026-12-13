@@ -120,3 +120,104 @@ export function createFrameProbe() {
     },
   };
 }
+
+/**
+ * Adaptive resolution (#29): step the render scale down before dropping
+ * effects, and back up only after sustained headroom. Hysteresis (different
+ * up/down thresholds) plus a cool-down between changes stops tier flapping.
+ * Pure and unit-tested with synthetic frame-time sequences.
+ */
+export const resolutionScales = [1, 0.9, 0.8, 0.7, 0.6] as const;
+export type AdaptiveQuality = {
+  scaleIndex: number;
+  /** Milliseconds of frame time accumulated in the current window. */
+  windowMs: number;
+  slowMs: number;
+  fastMs: number;
+  cooldownMs: number;
+};
+export const createAdaptiveQuality = (scaleIndex = 0): AdaptiveQuality => ({
+  scaleIndex: Math.max(0, Math.min(resolutionScales.length - 1, scaleIndex)),
+  windowMs: 0,
+  slowMs: 0,
+  fastMs: 0,
+  cooldownMs: 0,
+});
+export const adaptiveScale = (state: AdaptiveQuality) =>
+  resolutionScales[state.scaleIndex]!;
+
+/** Feed one frame time; returns the (possibly changed) state. */
+export function stepAdaptiveQuality(
+  state: AdaptiveQuality,
+  frameMs: number,
+): AdaptiveQuality {
+  if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) return state;
+  const next = { ...state, cooldownMs: Math.max(0, state.cooldownMs - frameMs) };
+  next.windowMs += frameMs;
+  if (frameMs > 24) next.slowMs += frameMs;
+  if (frameMs < 13) next.fastMs += frameMs;
+  if (next.windowMs < 2000) return next;
+  const slowShare = next.slowMs / next.windowMs;
+  const fastShare = next.fastMs / next.windowMs;
+  next.windowMs = next.slowMs = next.fastMs = 0;
+  if (next.cooldownMs > 0) return next;
+  if (slowShare > 0.35 && next.scaleIndex < resolutionScales.length - 1) {
+    next.scaleIndex++;
+    next.cooldownMs = 4000;
+  } else if (fastShare > 0.8 && next.scaleIndex > 0) {
+    next.scaleIndex--;
+    next.cooldownMs = 8000;
+  }
+  return next;
+}
+
+const adaptiveKey = "kart-party:adaptive-scale";
+/** The scale this device settled on last time, remembered between visits. */
+export function rememberedScaleIndex(
+  storage: Pick<Storage, "getItem"> | undefined = safeStorage(),
+): number {
+  try {
+    const value = Number(storage?.getItem(adaptiveKey));
+    return Number.isInteger(value) && value >= 0 && value < resolutionScales.length
+      ? value
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+export function rememberScaleIndex(
+  index: number,
+  storage: Pick<Storage, "setItem" | "removeItem"> | undefined = safeStorage(),
+) {
+  try {
+    if (index <= 0) storage?.removeItem(adaptiveKey);
+    else storage?.setItem(adaptiveKey, String(index));
+  } catch {
+    /* Remembering is a nicety, never a failure. */
+  }
+}
+function safeStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Mobile-first defaults (#88): phones start balanced with a 45 fps cap,
+ * small/low-power phones start low at 30. Settings always win over defaults;
+ * this only seeds Auto. Real-device frame targets are Humza's to confirm.
+ */
+export function mobileDefaults(input: {
+  mobile: boolean;
+  width: number;
+  hardwareConcurrency?: number;
+  deviceMemoryGb?: number;
+}): { tier: GraphicsTier; frameCap: "30" | "45" | "60" } {
+  if (!input.mobile) return { tier: "high", frameCap: "60" };
+  const weak =
+    input.width <= 430 &&
+    ((input.hardwareConcurrency ?? 8) <= 4 || (input.deviceMemoryGb ?? 8) <= 3);
+  return weak ? { tier: "low", frameCap: "30" } : { tier: "balanced", frameCap: "45" };
+}

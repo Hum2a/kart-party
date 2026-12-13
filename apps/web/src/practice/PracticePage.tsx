@@ -1,3 +1,4 @@
+import { usePreloadRaceChunk } from "../kart/preload-race";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Link, useSearchParams } from "react-router";
@@ -85,6 +86,7 @@ const quickPlan = (): PracticePlan => ({
 });
 
 export function PracticePage() {
+  usePreloadRaceChunk();
   const [search, setSearch] = useSearchParams();
   const [plan, setPlan] = useState<PracticePlan | null>(null);
   const [savedCup, setSavedCup] = useState(readSavedCup);

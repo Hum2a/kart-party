@@ -143,6 +143,24 @@ export function SettingsPage() {
           ]}
         />
         <Segmented
+          label="Frame rate"
+          value={settings.frameCap}
+          onChange={(frameCap) => updateSettings({ frameCap })}
+          options={[
+            { value: "auto", label: "Auto", note: "matches your device" },
+            { value: "30", label: "30 fps", note: "saves battery" },
+            { value: "45", label: "45 fps" },
+            { value: "60", label: "60 fps" },
+            { value: "uncapped", label: "Uncapped" },
+          ]}
+        />
+        <Toggle
+          label="Battery saver"
+          note="Caps the race at 30 fps and softens resolution. The race itself is unchanged."
+          checked={settings.batterySaver}
+          onChange={(batterySaver) => updateSettings({ batterySaver })}
+        />
+        <Segmented
           label="Kart shadows"
           value={settings.shadows}
           onChange={(shadows) => updateSettings({ shadows })}

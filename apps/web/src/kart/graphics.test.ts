@@ -93,3 +93,59 @@ it("draws a phone sharply when the guest picks High themselves", () => {
     })?.pixelRatio,
   ).toBe(1.5);
 });
+
+import {
+  adaptiveScale,
+  createAdaptiveQuality,
+  mobileDefaults,
+  rememberedScaleIndex,
+  rememberScaleIndex,
+  stepAdaptiveQuality,
+} from "./graphics";
+
+it("steps resolution down under sustained slow frames and back up only with headroom", () => {
+  let state = createAdaptiveQuality();
+  // 2 s of 30 ms frames: one step down.
+  for (let t = 0; t < 2000; t += 30) state = stepAdaptiveQuality(state, 30);
+  expect(adaptiveScale(state)).toBe(0.9);
+  // Cool-down: another slow window immediately after does not step again.
+  for (let t = 0; t < 2000; t += 30) state = stepAdaptiveQuality(state, 30);
+  expect(adaptiveScale(state)).toBe(0.9);
+  // Sustained fast frames after the cool-down step back up.
+  for (let t = 0; t < 12000; t += 10) state = stepAdaptiveQuality(state, 10);
+  expect(adaptiveScale(state)).toBe(1);
+  // Mixed frames inside the hysteresis band change nothing.
+  let mixed = createAdaptiveQuality(2);
+  for (let t = 0; t < 4000; t += 16) mixed = stepAdaptiveQuality(mixed, 16);
+  expect(mixed.scaleIndex).toBe(2);
+  // Background-tab gaps are ignored.
+  expect(stepAdaptiveQuality(state, 5000)).toBe(state);
+});
+
+it("remembers the settled scale per device and resets cleanly", () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  };
+  rememberScaleIndex(3, storage);
+  expect(rememberedScaleIndex(storage)).toBe(3);
+  rememberScaleIndex(0, storage);
+  expect(rememberedScaleIndex(storage)).toBe(0);
+});
+
+it("seeds mobile defaults by device strength", () => {
+  expect(mobileDefaults({ mobile: false, width: 1440 })).toEqual({
+    tier: "high",
+    frameCap: "60",
+  });
+  expect(mobileDefaults({ mobile: true, width: 390, hardwareConcurrency: 8 })).toEqual({
+    tier: "balanced",
+    frameCap: "45",
+  });
+  expect(mobileDefaults({ mobile: true, width: 360, hardwareConcurrency: 4 })).toEqual({
+    tier: "low",
+    frameCap: "30",
+  });
+});
