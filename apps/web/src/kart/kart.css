@@ -1762,3 +1762,14 @@ body:has(.kart-phone) {
     animation: none;
   }
 }
+.kart-countdown-track {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.9;
+  white-space: nowrap;
+}

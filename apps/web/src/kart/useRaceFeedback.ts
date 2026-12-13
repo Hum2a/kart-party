@@ -97,6 +97,12 @@ export function useRaceFeedback(
       open && racing,
       (self?.boostRemainingMs ?? 0) > 0,
     );
+    // Music intensity follows how close the fight is (#75).
+    if (racing && self) {
+      const place =
+        race.leaderboard.find((row) => row.playerId === self.playerId)?.place ?? 4;
+      player.setIntensity(place <= 2 ? 0.9 : place <= 4 ? 0.65 : 0.45);
+    }
     const before = previous.current;
     previous.current = race;
     const was = before?.participants.find((d) => d.playerId === race.selfPlayerId);
@@ -111,7 +117,11 @@ export function useRaceFeedback(
       }
       if (self.boostRemainingMs > 0 && was.boostRemainingMs === 0)
         audio.cue(`boost-${Math.max(1, Math.min(3, self.boostLevel || 1))}` as SfxName);
-      if (self.contact && !was.contact) audio.cue("bump");
+      if (self.contact && !was.contact) {
+        audio.cue("bump");
+        audio.cue("scrape");
+        buzz(45);
+      }
       if ((was.height ?? 0) > 0 && !(self.height ?? 0)) audio.cue("land");
       if (self.slipstream === "active" && was.slipstream !== "active")
         audio.cue("slipstream");
@@ -145,6 +155,7 @@ export function useRaceFeedback(
       } else if (cue.kind === "final-lap") {
         audio.cue("final-lap");
         player.setTempo(1.1);
+        player.setIntensity(1);
         buzz([60, 50, 60]);
       } else if (cue.kind === "lap") {
         audio.cue("lap");

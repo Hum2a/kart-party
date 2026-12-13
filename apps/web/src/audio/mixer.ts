@@ -70,6 +70,8 @@ export type AudioCtx = Pick<
   | "createBiquadFilter"
   | "createBuffer"
   | "createBufferSource"
+  | "createDynamicsCompressor"
+  | "createStereoPanner"
 >;
 
 type Listener = (prefs: AudioPrefs, ready: boolean) => void;
@@ -119,7 +121,18 @@ export function createMixer(
           master.gain.value = 0;
           music.connect(master);
           sfx.connect(master);
-          master.connect(ctx.destination);
+          // Limiter (#76): eight karts of effects cannot clip the output.
+          try {
+            const limiter = ctx.createDynamicsCompressor();
+            limiter.threshold.value = -12;
+            limiter.ratio.value = 12;
+            limiter.attack.value = 0.003;
+            limiter.release.value = 0.25;
+            master.connect(limiter);
+            limiter.connect(ctx.destination);
+          } catch {
+            master.connect(ctx.destination);
+          }
           apply();
           notify();
         }

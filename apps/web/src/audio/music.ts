@@ -84,6 +84,7 @@ function playNote(
 export function createMusicPlayer(target: Mixer = mixer()) {
   let wanted: ThemeId | null = null;
   let tempo = 1;
+  let intensity = 1;
   let timer: ReturnType<typeof setInterval> | undefined;
   let out: GainNode | null = null;
   let bar = 0;
@@ -99,8 +100,12 @@ export function createMusicPlayer(target: Mixer = mixer()) {
     if (nextBarAt < g.ctx.currentTime - 0.1) nextBarAt = g.ctx.currentTime + 0.05;
     while (nextBarAt < g.ctx.currentTime + lookaheadSeconds) {
       const beat = barSeconds(theme, tempo) / 4;
-      for (const note of barEvents(theme, bar))
+      for (const note of barEvents(theme, bar)) {
+        // Dynamic layers (#75): calm races drop arp/hat, tense ones add them.
+        if (intensity < 0.4 && (note.voice === "arp" || note.voice === "hat")) continue;
+        if (intensity < 0.7 && note.voice === "arp" && bar % 2 === 1) continue;
         playNote(g, out, noise, note, nextBarAt + note.beat * beat, beat);
+      }
       nextBarAt += barSeconds(theme, tempo);
       bar++;
     }
@@ -151,6 +156,10 @@ export function createMusicPlayer(target: Mixer = mixer()) {
     /** Speeds the current theme up, for the final lap. */
     setTempo(scale: number) {
       tempo = Math.max(0.5, Math.min(1.5, scale));
+    },
+    /** 0 calm to 1 tense: layers fade in with race intensity. */
+    setIntensity(value: number) {
+      intensity = Math.max(0, Math.min(1, value));
     },
     stop(fadeSeconds = 0.6) {
       wanted = null;

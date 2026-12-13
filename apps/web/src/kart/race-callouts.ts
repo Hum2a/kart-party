@@ -17,6 +17,23 @@ const leaderOf = (race: KartRaceView) =>
 const placeOf = (race: KartRaceView, playerId: string) =>
   race.leaderboard.find((row) => row.playerId === playerId)?.place;
 
+const leadLines = [
+  (name: string) => `${name} takes the lead`,
+  (name: string) => `${name} storms into first`,
+  (name: string) => `New leader: ${name}!`,
+  (name: string) => `${name} sneaks ahead`,
+];
+const winLines = [
+  (name: string) => `${name} wins!`,
+  (name: string) => `${name} takes the chequered flag!`,
+  (name: string) => `Victory for ${name}!`,
+];
+const pickLine = (lines: ((name: string) => string)[], seed: string, name: string) => {
+  let hash = 0;
+  for (const c of seed) hash = (Math.imul(hash, 31) + c.charCodeAt(0)) >>> 0;
+  return lines[hash % lines.length]!(name);
+};
+
 export type StageCallout = {
   /** Stable, so the same moment never shows twice. */
   id: string;
@@ -49,7 +66,11 @@ export function stageCallouts(
   for (const { driver, place } of finishers)
     callouts.push(
       place === 1
-        ? { id: `win-${next.raceId}`, text: `${driver.name} wins!`, tone: "win" }
+        ? {
+            id: `win-${next.raceId}`,
+            text: pickLine(winLines, next.raceId, driver.name),
+            tone: "win",
+          }
         : {
             id: `finish-${next.raceId}-${driver.playerId}`,
             text: `${driver.name} finishes ${ordinal(place)}`,
@@ -79,7 +100,7 @@ export function stageCallouts(
   )
     callouts.push({
       id: `lead-${next.raceId}-${leaderId}-${next.elapsedMs}`,
-      text: `${leader.name} takes the lead`,
+      text: pickLine(leadLines, `${next.raceId}:${leaderId}`, leader.name),
       tone: "lead",
     });
   if (laps > 1 && leader?.status === "RACING") {

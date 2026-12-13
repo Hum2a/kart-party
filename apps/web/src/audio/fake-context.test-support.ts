@@ -54,6 +54,14 @@ export function fakeAudioContext() {
       const data = new Float32Array(length);
       return { getChannelData: () => data };
     }),
+    createDynamicsCompressor: vi.fn(() => ({
+      ...node(),
+      threshold: param(),
+      ratio: param(),
+      attack: param(),
+      release: param(),
+    })),
+    createStereoPanner: vi.fn(() => ({ ...node(), pan: param() })),
     createBufferSource: vi.fn(() => {
       const source = { ...node(), buffer: null, start: vi.fn(), stop: vi.fn() };
       sources.push(source);
