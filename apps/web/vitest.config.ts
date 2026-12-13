@@ -9,6 +9,7 @@ export default defineConfig({
       JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"))
         .version,
     ),
+    __BUILD_COMMIT__: JSON.stringify("test123"),
   },
   test: {
     environment: "jsdom",

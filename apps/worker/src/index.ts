@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { roomCodeAlphabet, roomCodeSchema } from "@kart-party/game";
 import type { KartRoom } from "./room.ts";
+import rootPackage from "../../../package.json" with { type: "json" };
 
 export { KartRoom } from "./room.ts";
 export { RoomDirectory } from "./directory.ts";
@@ -46,7 +47,17 @@ function newCode(): string {
   );
 }
 
-app.get("/api/health", (c) => c.json({ ok: true, env: c.env.APP_ENV }));
+app.get("/api/health", (c) =>
+  c.json({
+    ok: true,
+    env: c.env.APP_ENV,
+    version: rootPackage.version,
+    // Injected by the deploy pipeline as a Worker var; "unknown" until then,
+    // which itself tells a stale Worker from a stale cache.
+    commit:
+      (c.env as Env & { BUILD_COMMIT?: string }).BUILD_COMMIT?.slice(0, 7) ?? "unknown",
+  }),
+);
 
 app.post("/api/rooms", async (c) => {
   // Cloudflare sets CF-Connecting-IP on every real request and overwrites any

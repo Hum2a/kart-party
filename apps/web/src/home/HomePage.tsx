@@ -7,7 +7,7 @@ import { TrackPreview } from "../race/TrackPreview";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
 import { useSetting } from "../settings/settings";
-import { appVersion } from "../version";
+import { appVersion, buildCommit } from "../version";
 import { hasSeenRelease } from "../releases/release-seen";
 import { useUpdateReady } from "../pwa/install";
 import { StorageNotice } from "../ui/StorageNotice";
@@ -157,7 +157,7 @@ export function HomePage() {
           </a>
           .{" "}
           <Link className="underline" to="/whats-new">
-            Version {appVersion}
+            Version {appVersion} ({buildCommit})
           </Link>
           .
         </p>

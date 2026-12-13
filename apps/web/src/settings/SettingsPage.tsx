@@ -1,4 +1,4 @@
-import { appVersion } from "../version";
+import { appVersion, buildCommit } from "../version";
 import { useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { kartPaints } from "@kart-party/game";
@@ -315,10 +315,38 @@ export function SettingsPage() {
 
       <StoredDataSection />
 
-      <Section title="About Kart Party" intro={`Version ${appVersion}`}>
-        <LinkButton to="/whats-new" variant="secondary" className="justify-self-start">
-          What’s new
-        </LinkButton>
+      <Section
+        title="About Kart Party"
+        intro={`Version ${appVersion} (build ${buildCommit})`}
+      >
+        <div className="flex flex-wrap gap-2">
+          <LinkButton to="/whats-new" variant="secondary">
+            What’s new
+          </LinkButton>
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              const debug = [
+                `Kart Party ${appVersion} (${buildCommit})`,
+                `Browser: ${navigator.userAgent}`,
+                `Graphics: ${settings.graphics}`,
+                `Storage: ${storageHealth()}`,
+                `Screen: ${window.innerWidth}x${window.innerHeight}`,
+              ].join("\n");
+              try {
+                await navigator.clipboard.writeText(debug);
+                setNotice("Debug info copied. It contains no personal data.");
+              } catch {
+                setNotice(debug);
+              }
+            }}
+          >
+            Copy debug info
+          </Button>
+        </div>
+        <p className="text-sm text-muted" aria-live="polite">
+          {notice}
+        </p>
       </Section>
 
       <section className="grid gap-3">
