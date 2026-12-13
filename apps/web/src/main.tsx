@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import { MotionConfig } from "motion/react";
 import { HomePage } from "./home/HomePage";
+import { NotFoundPage } from "./home/NotFoundPage";
 import "./app.css";
 import { installAudioLifecycle } from "./audio/mixer";
 import { getSettings, subscribeSettings, useSetting } from "./settings/settings";
@@ -62,7 +63,7 @@ function AppRoutes() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/whats-new" element={<WhatsNewPage />} />
           {KartLab ? <Route path="/lab" element={<KartLab />} /> : null}
-          <Route path="*" element={<HomePage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
     </AppRecovery>
