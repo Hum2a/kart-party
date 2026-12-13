@@ -93,7 +93,7 @@ describe("key bindings", () => {
   it("finds the action for a key, ignoring case", () => {
     expect(actionForKey("W", defaultKeyBindings)).toBe("gas");
     expect(actionForKey(" ", defaultKeyBindings)).toBe("drift");
-    expect(actionForKey("q", defaultKeyBindings)).toBeUndefined();
+    expect(actionForKey("q", defaultKeyBindings)).toBe("lookBack");
   });
 
   it("swaps a key that is already in use, so no action is left without one", () => {

@@ -46,6 +46,7 @@ export const kartRollbackSchema = z
         driftSide: scalar.optional(),
         stunMs: scalar.optional(),
         impactCooldownMs: scalar.optional(),
+        trick: z.boolean().optional(),
       })
       .strict(),
     lap: z
@@ -53,8 +54,8 @@ export const kartRollbackSchema = z
         angle: scalar,
         distance: scalar,
         checkpoint: z.number().int().min(0).max(8),
-        done: z.number().int().min(0).max(3),
-        splits: z.array(duration).max(3),
+        done: z.number().int().min(0).max(5),
+        splits: z.array(duration).max(5),
       })
       .strict(),
     input: z
