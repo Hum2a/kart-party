@@ -1,4 +1,5 @@
 import {
+  deviceIdSchema,
   driverStyleSchema,
   kartBodySchema,
   kartPaintSchema,
@@ -20,6 +21,7 @@ const driverKey = "kart-party:driver";
 const paintKey = "kart-party:paint";
 const bodyKey = "kart-party:body";
 const tokenKey = (code: string) => `kart-party:token:${code}`;
+const deviceKey = "kart-party:device";
 
 type Area = "localStorage" | "sessionStorage";
 function read(key: string, area: Area = "localStorage"): string | null {
@@ -80,3 +82,21 @@ export const savedToken = (code: string) =>
   read(tokenKey(code), "sessionStorage") ?? undefined;
 export const saveToken = (code: string, token: string | null) =>
   write(tokenKey(code), token, "sessionStorage");
+
+/**
+ * The device-bound anonymous ID for leaderboards (#122). Minted once, kept
+ * in local storage, and only ever sent with a leaderboard submission or
+ * report, where the server hashes it before storage. Clearing site data
+ * mints a fresh one; there is no account to recover.
+ */
+export function deviceId(): string {
+  const saved = deviceIdSchema.safeParse(read(deviceKey) ?? "");
+  if (saved.success) return saved.data;
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  const minted = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  write(deviceKey, minted);
+  return minted;
+}

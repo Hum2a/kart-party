@@ -1,5 +1,14 @@
 import { Hono } from "hono";
-import { roomCodeAlphabet, roomCodeSchema } from "@kart-party/game";
+import {
+  leaderboardBoardKey,
+  leaderboardBoardSchema,
+  leaderboardReportSchema,
+  leaderboardRulesVersion,
+  leaderboardSubmissionSchema,
+  roomCodeAlphabet,
+  roomCodeSchema,
+  validateLeaderboardGhost,
+} from "@kart-party/game";
 import type { KartRoom } from "./room.ts";
 import rootPackage from "../../../package.json" with { type: "json" };
 
@@ -13,15 +22,16 @@ const rooms = (env: Env) => env.KART_ROOM as DurableObjectNamespace<KartRoom>;
 const directory = (env: Env) =>
   env.ROOM_DIRECTORY.get(env.ROOM_DIRECTORY.idFromName("public"));
 
-async function hashAddress(address: string): Promise<string> {
+async function hashValue(purpose: string, value: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`kart-party-room-creation:${address}`),
+    new TextEncoder().encode(`kart-party-${purpose}:${value}`),
   );
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
 }
+const hashAddress = (address: string) => hashValue("room-creation", address);
 
 /**
  * A browser socket must come from this site (or a local dev server). Requests
@@ -117,6 +127,127 @@ app.get("/api/rooms/:code/ws", async (c) => {
     return c.text("Origin not allowed", 403);
   const stub = rooms(c.env).get(rooms(c.env).idFromName(code.data));
   return stub.fetch(c.req.raw);
+});
+
+/**
+ * Global time-trial leaderboards (#56). Public boards show display names
+ * only; identity is a device-bound ID (#122) that is hashed before storage.
+ * A submission's ghost is replayed for plausibility, then discarded.
+ */
+app.get("/api/leaderboard", async (c) => {
+  const board = leaderboardBoardSchema.safeParse({
+    trackId: c.req.query("trackId"),
+    laps: Number(c.req.query("laps")),
+    speedClass: c.req.query("speedClass"),
+    rulesVersion: leaderboardRulesVersion,
+  });
+  if (!board.success)
+    return c.json({ error: "bad-request", message: "Unknown leaderboard." }, 400);
+  const entries = await directory(c.env).leaderboard(board.data);
+  return c.json({ board: board.data, entries }, 200, {
+    "Cache-Control": "public, max-age=30",
+  });
+});
+
+app.post("/api/leaderboard", async (c) => {
+  if (!originAllowed(c.req.url, c.req.header("Origin") ?? null))
+    return c.json({ error: "forbidden", message: "Origin not allowed." }, 403);
+  const length = Number(c.req.header("Content-Length") ?? 0);
+  if (length > 512 * 1024)
+    return c.json({ error: "bad-request", message: "That run is too large." }, 413);
+  const parsed = leaderboardSubmissionSchema.safeParse(
+    await c.req.json().catch(() => null),
+  );
+  if (!parsed.success)
+    return c.json(
+      {
+        error: "bad-request",
+        message: parsed.error.issues[0]?.message ?? "That run could not be read.",
+      },
+      400,
+    );
+  const { deviceId, name, ghost } = parsed.data;
+  const check = validateLeaderboardGhost(ghost);
+  if (!check.ok) return c.json({ error: "unverified", message: check.message }, 422);
+  const board = {
+    trackId: ghost.trackId,
+    laps: ghost.laps,
+    speedClass: ghost.speedClass,
+    rulesVersion: leaderboardRulesVersion,
+  } as const;
+  const now = Date.now();
+  const result = await directory(c.env).submitLeaderboard(
+    board,
+    {
+      id: (
+        await hashValue(
+          "leaderboard-entry",
+          `${leaderboardBoardKey(board)}:${deviceId}`,
+        )
+      ).slice(0, 24),
+      name,
+      timeMs: ghost.timeMs,
+      lapsMs: ghost.lapsMs,
+      submittedAt: now,
+    },
+    await hashValue("leaderboard-device", deviceId),
+    now,
+  );
+  if (!result.ok && result.reason === "rate-limited")
+    return c.json(
+      {
+        error: "rate-limited",
+        message: "Lots of submissions just now. Please wait a little and try again.",
+      },
+      429,
+      { "Retry-After": String(result.retryAfter ?? 60) },
+    );
+  if (!result.ok)
+    return c.json(
+      {
+        error: "busy",
+        message:
+          "The leaderboard is full just now. Your time is still saved on this device.",
+      },
+      503,
+    );
+  return c.json({ board, entries: result.entries, placed: result.placed }, 201, {
+    "Cache-Control": "no-store",
+  });
+});
+
+app.post("/api/leaderboard/report", async (c) => {
+  if (!originAllowed(c.req.url, c.req.header("Origin") ?? null))
+    return c.json({ error: "forbidden", message: "Origin not allowed." }, 403);
+  const parsed = leaderboardReportSchema.safeParse(
+    await c.req.json().catch(() => null),
+  );
+  if (!parsed.success)
+    return c.json(
+      { error: "bad-request", message: "That report could not be read." },
+      400,
+    );
+  const { deviceId, board, entryId } = parsed.data;
+  const result = await directory(c.env).reportLeaderboard(
+    board,
+    entryId,
+    await hashValue("leaderboard-device", deviceId),
+    Date.now(),
+  );
+  if (!result.ok && result.reason === "rate-limited")
+    return c.json(
+      { error: "rate-limited", message: "Please wait a little and try again." },
+      429,
+      { "Retry-After": String(result.retryAfter ?? 60) },
+    );
+  if (!result.ok)
+    return c.json(
+      { error: "not-found", message: "That entry is no longer there." },
+      404,
+    );
+  return c.json({ board, entries: result.entries }, 200, {
+    "Cache-Control": "no-store",
+  });
 });
 
 app.all("/api/*", (c) => c.json({ error: "not-found" }, 404));
