@@ -327,5 +327,9 @@ export function cpuShouldUseItem(args: {
       );
     case "homing":
       return args.aheadM !== undefined && args.aheadM < 90;
+    case "magnet":
+      return args.speed > 8;
+    case "gust":
+      return args.behindM !== undefined && args.behindM < 18;
   }
 }

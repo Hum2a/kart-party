@@ -20,6 +20,7 @@ export function kartCameraPose(
   reduced: boolean,
   boost = 0,
   distance = 1,
+  lookBack = false,
 ): {
   position: readonly [number, number, number];
   target: readonly [number, number, number];
@@ -32,6 +33,15 @@ export function kartCameraPose(
     Number.isFinite(distance) && distance > 0
       ? Math.max(0.5, Math.min(2, distance))
       : 1;
+  if (lookBack && !reduced)
+    return {
+      position: [
+        pose.x + c * 9 * scale,
+        6 * scale + height,
+        pose.z + s * 9 * scale,
+      ] as const,
+      target: [pose.x - c * 5, 0.8 + height, pose.z - s * 5] as const,
+    };
   return reduced
     ? {
         position: [pose.x, 24 * scale + height, pose.z + 0.01] as const,

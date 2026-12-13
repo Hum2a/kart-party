@@ -19,7 +19,7 @@ const rules: RaceRules = {
 it("changes items, CPU difficulty and laps, and explains the item set", () => {
   const change = vi.fn();
   const view = render(<RaceOptions value={rules} onChange={change} />);
-  expect(screen.getByText("All seven, catch-up luck")).toBeTruthy();
+  expect(screen.getByText("All nine, catch-up luck")).toBeTruthy();
   fireEvent.click(screen.getByLabelText("Classic"));
   expect(change).toHaveBeenLastCalledWith({ ...rules, items: "classic" });
   fireEvent.click(screen.getByLabelText(/150cc/));

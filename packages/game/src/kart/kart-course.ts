@@ -107,17 +107,25 @@ export function stepCourse(
   next.height = from.height ?? 0;
   next.verticalSpeed = from.verticalSpeed ?? 0;
   if (next.height > 0) {
+    if (input.drift) next.trick = true;
     // Hold accelerator to deploy the glider; brake folds it for a quicker landing.
     next.verticalSpeed -= (input.gas && !input.brake ? 3.8 : 12) * dt;
     next.height = Math.max(0, next.height + next.verticalSpeed * dt);
     if (!next.height) {
       next.verticalSpeed = 0;
       next.trackNotice = "landed";
+      // Clean trick landing: on the road, no wall contact, still rolling.
+      if (next.trick && !next.offRoad && !next.contact) {
+        next.boostMs = Math.max(next.boostMs, 700);
+        next.boostLevel = Math.max(next.boostLevel ?? 0, 1);
+      }
+      next.trick = false;
     }
   }
   if (next.contact && next.height > 0) {
     next.height = 0;
     next.verticalSpeed = 0;
+    next.trick = false;
     next.trackNotice = "landed";
   }
   if (next.height > 0 || next.contact) return next;

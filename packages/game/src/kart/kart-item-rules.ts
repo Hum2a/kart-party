@@ -11,7 +11,7 @@ const expanded = z
     version: z.literal(2),
     allowed: z
       .array(kartItemSchema)
-      .max(7)
+      .max(9)
       .refine((items) => new Set(items).size === items.length, "Choose each item once"),
     luck,
   })

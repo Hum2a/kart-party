@@ -14,6 +14,8 @@ export const itemIcons: Record<KartItem, string> = {
   bomb: "💣",
   homing: "🎯",
   treat: "🍬",
+  magnet: "🧲",
+  gust: "💨",
 };
 /** How long the roulette spins before it lands on the real item. */
 export const rouletteMs = 700;

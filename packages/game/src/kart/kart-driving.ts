@@ -29,6 +29,8 @@ export type DrivingBody = {
   contact: boolean;
   offRoad: boolean;
   stunMs?: number;
+  /** A trick was pressed mid-air; a clean landing pays an air boost (#62). */
+  trick?: boolean;
   impactCooldownMs?: number;
 };
 export type DrivingProfile = {

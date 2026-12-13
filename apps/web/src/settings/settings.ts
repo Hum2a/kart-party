@@ -10,6 +10,7 @@ export const kartActions = [
   "drift",
   "item",
   "recover",
+  "lookBack",
 ] as const;
 export type KartAction = (typeof kartActions)[number];
 
@@ -21,6 +22,7 @@ export const kartActionLabel: Record<KartAction, string> = {
   drift: "Drift / boost",
   item: "Use item",
   recover: "Back to the track",
+  lookBack: "Look back",
 };
 
 /** Keys are `KeyboardEvent.key`, lower-cased. Each action holds up to two. */
@@ -35,6 +37,7 @@ export const defaultKeyBindings: KeyBindings = {
   drift: [" "],
   item: ["e"],
   recover: ["r"],
+  lookBack: ["q"],
 };
 
 export type CameraDistance = "close" | "normal" | "far";
