@@ -31,6 +31,7 @@ export * from "./kart/kart-vfx.ts";
 export * from "./kart/kart-look.ts";
 export * from "./kart/kart-cpu.ts";
 export * from "./rate-limit.ts";
+export * from "./nickname.ts";
 export * from "./protocol.ts";
 export * from "./session.ts";
 export * from "./grand-prix.ts";
