@@ -6,6 +6,18 @@ import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { buzz } from "../device/haptics";
 
 /** A picture for each item, for the roulette badge beside the button. */
+/** Shape + name labels so items never rely on colour alone (#91). */
+export const itemShapes: Record<KartItem, string> = {
+  turbo: "▲",
+  shield: "●",
+  oil: "■",
+  tennis: "◆",
+  bomb: "✚",
+  homing: "◎",
+  treat: "♥",
+  magnet: "∩",
+  gust: "≋",
+};
 export const itemIcons: Record<KartItem, string> = {
   turbo: "🚀",
   shield: "🫧",
@@ -112,7 +124,11 @@ export function PowerUpControl({
                       ? "Drop a bomb — move away before its fuse ends"
                       : item === "homing"
                         ? "Targets a racer ahead; gives a small boost if nobody is ahead"
-                        : "A personal 0.6-second boost — keep accelerating"
+                        : item === "magnet"
+                          ? "Item boxes collect from further away for 6 seconds"
+                          : item === "gust"
+                            ? "Clears your slow and shoves rivals behind you"
+                            : "A personal 0.6-second boost — keep accelerating"
             : "Drive through a glowing item box to collect an item")}
       </p>
     </div>

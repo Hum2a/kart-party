@@ -27,6 +27,7 @@ import "./race-hud.css";
 import { SoundSettings } from "../audio/SoundSettings";
 import { dnfReasonLabel } from "../race/result-copy";
 import { serverRoundTrip } from "../live/server-clock";
+import { useSetting } from "../settings/settings";
 
 const lapWords = (laps: number) => (laps === 1 ? "ONE LAP" : `${laps} LAPS`);
 const windowWords = (ms: number) =>
@@ -68,7 +69,27 @@ export function RaceScreen({
   driveSettings?: ReactNode;
 }) {
   const reduced = usePrefersReducedMotion();
+  const captions = useSetting((value) => value.captions);
   const paused = Boolean(stage.paused);
+  // Mobile hygiene (#87): keep the screen awake while racing.
+  useEffect(() => {
+    if (stage.phase !== "racing") return;
+    let lock: { release: () => Promise<void> } | undefined;
+    const wakeLock = (
+      navigator as Navigator & {
+        wakeLock?: { request: (type: "screen") => Promise<typeof lock> };
+      }
+    ).wakeLock;
+    wakeLock
+      ?.request("screen")
+      .then((value) => {
+        lock = value;
+      })
+      .catch(() => {});
+    return () => {
+      void lock?.release().catch(() => {});
+    };
+  }, [stage.phase]);
   const timeLimitMs = race?.timeLimitMs ?? 45_000;
   const finishWindow = race?.finishDeadlineMs;
   const finishWindowSeconds =
@@ -252,6 +273,11 @@ export function RaceScreen({
     >
       {race?.weather === "wet" ? (
         <div className="kart-rain" aria-hidden="true" />
+      ) : null}
+      {captions && stage.phase === "racing" ? (
+        <p className="kart-caption" role="status">
+          [engines, tyres and item sounds]
+        </p>
       ) : null}
       {contactFeedback.overlay}
       {self && !complete ? (

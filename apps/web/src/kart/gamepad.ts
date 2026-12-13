@@ -90,3 +90,41 @@ export function readKartGamepad(
 export function readGamepad(pad?: KartPad | null): KartControls {
   return pad === undefined ? readKartGamepad().controls : mapKartGamepad(pad).controls;
 }
+
+/** Rumble the connected pad, where the browser supports it (#95). */
+export function rumbleGamepad(durationMs = 120, strength = 0.5): boolean {
+  try {
+    const pad = navigator.getGamepads?.().find((entry) => entry?.connected);
+    const actuator = (
+      pad as Gamepad & {
+        vibrationActuator?: {
+          playEffect: (type: string, params: object) => Promise<string>;
+        };
+      }
+    )?.vibrationActuator;
+    if (!actuator) return false;
+    void actuator.playEffect("dual-rumble", {
+      duration: durationMs,
+      strongMagnitude: strength,
+      weakMagnitude: strength / 2,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** D-pad / stick menu direction for gamepad navigation (#95). */
+export function gamepadMenuDirection(
+  pad: KartPad | null | undefined,
+): "up" | "down" | "left" | "right" | "confirm" | "back" | undefined {
+  if (!pad?.connected) return undefined;
+  const pressed = (index: number) => pad.buttons[index]?.pressed === true;
+  if (pressed(0)) return "confirm";
+  if (pressed(1)) return "back";
+  if (pressed(12) || (pad.axes[1] ?? 0) < -0.6) return "up";
+  if (pressed(13) || (pad.axes[1] ?? 0) > 0.6) return "down";
+  if (pressed(14) || (pad.axes[0] ?? 0) < -0.6) return "left";
+  if (pressed(15) || (pad.axes[0] ?? 0) > 0.6) return "right";
+  return undefined;
+}
