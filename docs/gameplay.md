@@ -224,3 +224,15 @@ open tabs.
 | Keyboard                | Two keys per action. A key already in use moves; an action it leaves empty swaps keys  |
 | Motion                  | Follow my device, or always reduce                                                     |
 | Colour-blind-safe paint | Draws paints from the Okabe–Ito set on this device only; names stay the same           |
+
+## Kart bodies, weather, mirror and lobby rules
+
+Three kart bodies (Feather / All-rounder / Boulder) trade top speed,
+acceleration, handling and weight in the shared rulebook; the room validates
+the choice and CPU racers use all three. Kart-to-kart bumping pushes
+overlapping karts apart, heavier bodies moving less; hosts can turn it off.
+Weather (dry / wet / sunset / night) tints the race, wet adds rain streaks
+and lowers grip for everyone equally. Mirrored courses reflect the original
+geometry left-right with identical lap length and progress rules. Lobby rules
+now cover laps 1–5, item frequency, bumping, mirror and weather, with older
+stored settings still parsing via defaults.

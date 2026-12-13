@@ -17,8 +17,12 @@ export function preloadRaceChunk() {
       started = false;
     });
   };
-  if ("requestIdleCallback" in window)
-    window.requestIdleCallback(load, { timeout: 3000 });
+  const idle = (
+    window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    }
+  ).requestIdleCallback;
+  if (idle) idle(load, { timeout: 3000 });
   else window.setTimeout(load, 800);
 }
 

@@ -14,7 +14,12 @@ import { KeyBindings } from "./KeyBindings";
 import { UnlockList } from "../unlocks/UnlockViews";
 import { paintHex } from "./paint";
 import { resetSettings, updateSettings, useSettings } from "./settings";
-import { clearStoredData, storedSummary, useStorageHealth } from "../storage-health";
+import {
+  clearStoredData,
+  storageHealth,
+  storedSummary,
+  useStorageHealth,
+} from "../storage-health";
 
 function Section({
   title,

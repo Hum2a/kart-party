@@ -16,7 +16,13 @@ import {
 import { Button, LinkButton, Segmented, TextField } from "../ui/primitives";
 import { GrandPrixTable, Podium } from "../race/GrandPrixTable";
 import { RaceOptions } from "../race/RaceOptions";
-import { CupPicker, DriverPicker, PaintPicker, TrackPicker } from "../race/pickers";
+import {
+  BodyPicker,
+  CupPicker,
+  DriverPicker,
+  PaintPicker,
+  TrackPicker,
+} from "../race/pickers";
 import { ResultsTable } from "../race/ResultsTable";
 import { RaceView, type RaceActions } from "../race/RaceView";
 import { PodiumStage } from "../race/PodiumStage";
@@ -31,6 +37,7 @@ import { serverTime } from "../live/server-clock";
 import {
   saveDriver,
   saveName,
+  saveBody,
   savePaint,
   savedIdentity,
   savedName,
@@ -633,6 +640,19 @@ function Lobby({
                   paint,
                 });
                 if (!ack.ok) setNotice(ack.message ?? "Could not change paint.");
+              }}
+            />
+            <BodyPicker
+              value={self.driver.body ?? "balanced"}
+              onChange={async (body) => {
+                saveBody(body);
+                const ack = await request({
+                  type: "driver",
+                  style: self.driver.style,
+                  ...(self.driver.paint ? { paint: self.driver.paint } : {}),
+                  body,
+                });
+                if (!ack.ok) setNotice(ack.message ?? "Could not change kart body.");
               }}
             />
           </div>

@@ -10,6 +10,10 @@ const rules: RaceRules = {
   cpuLevel: "normal",
   items: "all",
   speedClass: "100",
+  mirror: false,
+  weather: "dry",
+  bumping: true,
+  itemFrequency: "normal",
 };
 
 it("changes items, CPU difficulty and laps, and explains the item set", () => {

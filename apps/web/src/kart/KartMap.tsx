@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ringCourse,
   courseFeaturePose,
-  polylineTrack,
+  raceTrack,
   type KartRaceView,
 } from "@kart-party/game";
 import { mapHeadingPath, nextMapSector, mapX, mapZ } from "./navigation";
@@ -37,7 +37,7 @@ export function KartMap({
       }),
     [prediction, race.trackId],
   );
-  const course = polylineTrack(race.trackId);
+  const course = raceTrack(race.trackId, race.mirror);
   const px = (x: number) => mapX(race.trackId, x);
   const pz = (z: number) => mapZ(race.trackId, z);
   const reduced = useReducedMotion();

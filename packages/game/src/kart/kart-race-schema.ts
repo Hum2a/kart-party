@@ -19,16 +19,23 @@ import { polylineTrackLimitMs } from "./kart-route.ts";
 import { kartSettingsSchema } from "./kart-settings.ts";
 import { kartSpectatorSchema } from "./kart-spectator.ts";
 import { kartDnfReasonSchema } from "./kart-recap.ts";
+import { kartBodySchema, kartWeatherSchema } from "./kart-bodies.ts";
 
 export const kartTrackId = "party-ring-v1" as const;
 export const kartLimitMs = 45_000;
 /** Laps a host can choose in a kart-only lobby; packs stay one lap. */
-export const kartLapsSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+export const kartLapsSchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+]);
 export type KartLaps = z.infer<typeof kartLapsSchema>;
 /** CPU racers a host can add to a kart-only lobby. */
 export const kartCpuCountSchema = z.number().int().min(0).max(7);
-/** The longest race window: three laps of a three-minute course. */
-export const kartMaxLimitMs = polylineTrackLimitMs * 3;
+/** The longest race window: five laps of a three-minute course. */
+export const kartMaxLimitMs = polylineTrackLimitMs * 5;
 /**
  * Party races are open-ended: a race ends when every guest has finished or the
  * host ends it, never at the first finish. The room clock still needs a ceiling,
@@ -97,7 +104,8 @@ export const kartDriverSchema = z
     lapTimeMs: z.number().int().nonnegative().nullable(),
     /** Multi-lap races only: the lap this kart is on, and when each lap ended. */
     lap: z.number().int().min(1).max(3).optional(),
-    lapsMs: z.array(z.number().int().nonnegative()).max(3).optional(),
+    lapsMs: z.array(z.number().int().nonnegative()).max(5).optional(),
+    body: kartBodySchema.optional(),
     /** Drafting behind another kart, then the reduced-drag burst. */
     slipstream: z.enum(["charging", "active"]).optional(),
     /** A CPU racer the room drives; it takes places but never scores. */
@@ -138,6 +146,9 @@ export const kartRaceSchema = z
     effectsEnabled: z.boolean().optional(),
     look: kartLookNameSchema.optional().catch(undefined),
     speedClass: z.enum(["50", "100", "150"]).optional(),
+    mirror: z.boolean().optional(),
+    weather: kartWeatherSchema.optional(),
+    bumping: z.boolean().optional(),
     // Host driving-feel choices; absent means the defaults in kart-settings.ts.
     settings: kartSettingsSchema.optional(),
     spectator: kartSpectatorSchema.optional().catch(undefined),

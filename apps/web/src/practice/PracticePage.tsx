@@ -15,13 +15,20 @@ import {
   type DriverStyle,
   type GrandPrixState,
   type KartCupId,
+  type KartBody,
   type KartPaint,
   type KartTrackId,
   type RaceResult,
 } from "@kart-party/game";
 import { Button, LinkButton, Segmented, TextField } from "../ui/primitives";
 import { RaceOptions } from "../race/RaceOptions";
-import { CupPicker, DriverPicker, PaintPicker, TrackPicker } from "../race/pickers";
+import {
+  BodyPicker,
+  CupPicker,
+  DriverPicker,
+  PaintPicker,
+  TrackPicker,
+} from "../race/pickers";
 import { ResultsTable } from "../race/ResultsTable";
 import { GrandPrixTable, Podium } from "../race/GrandPrixTable";
 import { RaceView, type RaceActions } from "../race/RaceView";
@@ -30,9 +37,11 @@ import { UnlockNotice } from "../unlocks/UnlockViews";
 import { useGrandPrixUnlocks } from "../unlocks/unlocks";
 import { podiumFromTable, podiumPlaces } from "../kart/podium";
 import {
+  saveBody,
   saveDriver,
   saveName,
   savePaint,
+  savedBody,
   savedDriver,
   savedName,
   savedPaint,
@@ -258,6 +267,7 @@ function PracticeSetupForm({
   const [name, setName] = useState(() => savedName() || "Racer");
   const [driver, setDriver] = useState<DriverStyle>(() => savedDriver() ?? "racer");
   const [paint, setPaint] = useState<KartPaint>(() => savedPaint() ?? "flame");
+  const [body, setBody] = useState<KartBody>(() => savedBody() ?? "balanced");
   const [preferences, setPreferences] = useState(readPracticePreferences);
   const { mode, drafts } = preferences;
   const { trackId, cupId, rules, showGhost, showSplits } = drafts[mode];
@@ -331,6 +341,7 @@ function PracticeSetupForm({
           saveName(parsed.data);
           saveDriver(driver);
           savePaint(paint);
+          saveBody(body);
           onStart({
             mode,
             cupId,
@@ -339,6 +350,7 @@ function PracticeSetupForm({
               name: parsed.data,
               driver,
               paint,
+              body,
               trackId,
               ...rules,
               ...(timeTrial ? { cpu: 0, cpuLevel: "normal", items: "off" } : {}),
@@ -362,6 +374,7 @@ function PracticeSetupForm({
         />
         <DriverPicker value={driver} onChange={setDriver} />
         <PaintPicker value={paint} onChange={setPaint} />
+        <BodyPicker value={body} onChange={setBody} />
         <Segmented
           label="Mode"
           value={mode}

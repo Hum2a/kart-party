@@ -1,8 +1,10 @@
 import {
   driverStyleSchema,
+  kartBodySchema,
   kartPaintSchema,
   nicknameSchema,
   type DriverStyle,
+  type KartBody,
   type KartPaint,
 } from "@kart-party/game";
 
@@ -16,6 +18,7 @@ import {
 const nameKey = "kart-party:name";
 const driverKey = "kart-party:driver";
 const paintKey = "kart-party:paint";
+const bodyKey = "kart-party:body";
 const tokenKey = (code: string) => `kart-party:token:${code}`;
 
 type Area = "localStorage" | "sessionStorage";
@@ -53,12 +56,24 @@ export function savedPaint(): KartPaint | undefined {
 }
 export const savePaint = (paint: KartPaint) => write(paintKey, paint);
 
+export function savedBody(): KartBody | undefined {
+  const parsed = kartBodySchema.safeParse(read(bodyKey));
+  return parsed.success ? parsed.data : undefined;
+}
+export const saveBody = (body: KartBody) => write(bodyKey, body);
+
 /** Who this browser races as. Everything but the name is optional. */
-export type Identity = { name: string; driver?: DriverStyle; paint?: KartPaint };
+export type Identity = {
+  name: string;
+  driver?: DriverStyle;
+  paint?: KartPaint;
+  body?: KartBody;
+};
 export const savedIdentity = (name: string): Identity => ({
   name,
   driver: savedDriver(),
   paint: savedPaint(),
+  body: savedBody(),
 });
 
 export const savedToken = (code: string) =>

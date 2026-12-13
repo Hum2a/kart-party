@@ -7,7 +7,7 @@
  * race replays identically. CPU karts take places on the track but never score.
  */
 import type { KartControls, KartTrackId } from "./kart-race-schema.ts";
-import { polylineTrack } from "./kart-polyline-tracks.ts";
+import { polylineTrack, raceTrack } from "./kart-polyline-tracks.ts";
 import type { KartItem } from "./kart-powers.ts";
 
 export const kartCpuMax = 7;
@@ -151,6 +151,7 @@ export type KartCpuState = {
   boosting?: boolean;
   /** Current lap, so shortcut choices vary lap to lap but stay seeded. */
   lap?: number;
+  mirror?: boolean;
 };
 
 /** Where this kart should aim: a point on the route `ahead` metres on. */
@@ -163,7 +164,7 @@ function aimPoint(
   state: KartCpuState,
   index: number,
 ) {
-  const track = polylineTrack(trackId);
+  const track = raceTrack(trackId, state.mirror);
   const route = track?.route;
   if (route && track) {
     const along = route.progress(x, z).along;

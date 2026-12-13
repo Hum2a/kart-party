@@ -4,7 +4,15 @@ import { Segmented } from "../ui/primitives";
 /** The race rules shared by practice and online rooms, apart from the track. */
 export type RaceRules = Pick<
   RoomSettings,
-  "laps" | "cpu" | "cpuLevel" | "items" | "speedClass"
+  | "laps"
+  | "cpu"
+  | "cpuLevel"
+  | "items"
+  | "speedClass"
+  | "mirror"
+  | "weather"
+  | "bumping"
+  | "itemFrequency"
 >;
 
 const itemNotes = {
@@ -28,11 +36,10 @@ export function RaceOptions({
         label="Laps"
         value={value.laps}
         onChange={(laps) => onChange({ ...value, laps })}
-        options={[
-          { value: 1, label: "1" },
-          { value: 2, label: "2" },
-          { value: 3, label: "3" },
-        ]}
+        options={[1, 2, 3, 4, 5].map((n) => ({
+          value: n as RaceRules["laps"],
+          label: String(n),
+        }))}
       />
       <Segmented
         label="Engine class"
@@ -42,6 +49,26 @@ export function RaceOptions({
           { value: "50", label: "50cc", note: "Gentle" },
           { value: "100", label: "100cc" },
           { value: "150", label: "150cc", note: "Fast" },
+        ]}
+      />
+      <Segmented
+        label="Weather"
+        value={value.weather}
+        onChange={(weather) => onChange({ ...value, weather })}
+        options={[
+          { value: "dry", label: "Dry" },
+          { value: "wet", label: "Wet", note: "Slippery" },
+          { value: "sunset", label: "Sunset" },
+          { value: "night", label: "Night" },
+        ]}
+      />
+      <Segmented
+        label="Course"
+        value={value.mirror ? "mirror" : "normal"}
+        onChange={(course) => onChange({ ...value, mirror: course === "mirror" })}
+        options={[
+          { value: "normal", label: "Normal" },
+          { value: "mirror", label: "Mirrored" },
         ]}
       />
       {!timeTrial ? (
@@ -78,6 +105,26 @@ export function RaceOptions({
               {itemNotes[value.items]}
             </p>
           </div>
+          <Segmented
+            label="Item frequency"
+            value={value.itemFrequency}
+            disabled={value.items === "off"}
+            onChange={(itemFrequency) => onChange({ ...value, itemFrequency })}
+            options={[
+              { value: "scarce", label: "Scarce" },
+              { value: "normal", label: "Normal" },
+              { value: "plenty", label: "Plenty" },
+            ]}
+          />
+          <Segmented
+            label="Bumping"
+            value={value.bumping ? "on" : "off"}
+            onChange={(bumping) => onChange({ ...value, bumping: bumping === "on" })}
+            options={[
+              { value: "on", label: "On", note: "Karts nudge" },
+              { value: "off", label: "Off", note: "Ghost through" },
+            ]}
+          />
         </>
       ) : null}
     </div>

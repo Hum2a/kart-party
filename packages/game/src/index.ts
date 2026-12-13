@@ -5,6 +5,7 @@ export * from "./kart/kart-driving.ts";
 export * from "./kart/kart-events.ts";
 export * from "./kart/kart-contacts.ts";
 export * from "./kart/kart-handling.ts";
+export * from "./kart/kart-bodies.ts";
 export * from "./kart/kart-laps.ts";
 export * from "./kart/kart-slipstream.ts";
 export * from "./kart/kart-recap.ts";

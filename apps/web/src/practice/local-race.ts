@@ -14,6 +14,7 @@ import {
   type KartLaps,
   type KartRaceView,
   type KartTrackId,
+  type KartBody,
   type KartPaint,
   type RaceResult,
   type RoomSettings,
@@ -33,6 +34,11 @@ export type PracticeSetup = {
   items: RoomSettings["items"];
   speedClass: RoomSettings["speedClass"];
   paint: KartPaint;
+  body?: KartBody;
+  mirror?: boolean;
+  weather?: RoomSettings["weather"];
+  bumping?: boolean;
+  itemFrequency?: RoomSettings["itemFrequency"];
   mode?: "race" | "grandPrix" | "timeTrial";
   showGhost?: boolean;
   useLegacyGhost?: boolean;
@@ -78,15 +84,31 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
     () =>
       RaceSession.create({
         raceId: `practice-${run}-${trackId}`,
-        players: [{ playerId: practicePlayerId, name }],
+        players: [{ playerId: practicePlayerId, name, body: setup.body }],
         trackId,
         laps,
         cpu,
         cpuLevel,
         items,
         speedClass,
+        mirror: setup.mirror,
+        weather: setup.weather,
+        bumping: setup.bumping,
       }),
-    [name, trackId, laps, cpu, cpuLevel, items, speedClass, run],
+    [
+      name,
+      trackId,
+      laps,
+      cpu,
+      cpuLevel,
+      items,
+      speedClass,
+      run,
+      setup.body,
+      setup.mirror,
+      setup.weather,
+      setup.bumping,
+    ],
   );
   const ghost = useMemo(
     () =>

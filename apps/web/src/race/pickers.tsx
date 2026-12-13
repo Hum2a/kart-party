@@ -4,9 +4,12 @@ import {
   kartCups,
   kartTrackName,
   kartPaints,
+  kartBodies,
+  kartBodyStats,
   kartTrackCatalogue,
   type DriverStyle,
   type KartPaint,
+  type KartBody,
   type KartCupId,
   type KartTrackId,
   type KartTrackDefinition,
@@ -252,6 +255,59 @@ export function CupPicker({
             </span>
           </label>
         ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Kart body choice with honest stat bars (#48). */
+export function BodyPicker({
+  value,
+  onChange,
+}: {
+  value: KartBody;
+  onChange: (body: KartBody) => void;
+}) {
+  const bar = (label: string, scale: number) => (
+    <span className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-xs">
+      <span className="text-muted">{label}</span>
+      <span className="h-2 overflow-hidden rounded bg-foreground/10">
+        <span
+          className="block h-full rounded bg-accent"
+          style={{ width: `${Math.round(Math.min(1.2, scale) * 80)}%` }}
+        />
+      </span>
+    </span>
+  );
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-1.5 text-sm font-bold uppercase tracking-wide text-muted">
+        Kart body
+      </legend>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {kartBodies.map((body) => {
+          const stats = kartBodyStats[body];
+          return (
+            <label
+              key={body}
+              className="panel grid cursor-pointer touch-manipulation gap-2 p-3 has-checked:border-accent"
+            >
+              <input
+                type="radio"
+                name="kart-body"
+                className="sr-only"
+                checked={value === body}
+                onChange={() => onChange(body)}
+              />
+              <span className="font-bold">{stats.name}</span>
+              <span className="text-sm text-muted">{stats.blurb}</span>
+              {bar("Top speed", stats.topSpeed)}
+              {bar("Acceleration", stats.acceleration)}
+              {bar("Handling", stats.handling)}
+              {bar("Weight", stats.weight)}
+            </label>
+          );
+        })}
       </div>
     </fieldset>
   );

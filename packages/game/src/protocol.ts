@@ -19,6 +19,7 @@ import { kartTrackIdSchema } from "./kart/kart-tracks.ts";
 import { kartTrackId } from "./kart/kart-race-schema.ts";
 import { kartDnfReasonSchema } from "./kart/kart-recap.ts";
 import { checkNickname } from "./nickname.ts";
+import { kartBodySchema, kartWeatherSchema } from "./kart/kart-bodies.ts";
 
 /** Humans in one online room. CPU racers fill the grid on top of this. */
 export const maxRoomPlayers = 8;
@@ -59,6 +60,11 @@ export const roomSettingsSchema = z
     /** A single race on `trackId`, or a Grand Prix over every track of `cupId`. */
     mode: z.enum(["race", "grandPrix"]),
     cupId: kartCupIdSchema,
+    /** Lobby rules (#60); defaults keep older stored settings valid. */
+    mirror: z.boolean().default(false),
+    weather: kartWeatherSchema.default("dry"),
+    bumping: z.boolean().default(true),
+    itemFrequency: z.enum(["scarce", "normal", "plenty"]).default("normal"),
   })
   .strict();
 export type RoomSettings = z.infer<typeof roomSettingsSchema>;
@@ -71,6 +77,10 @@ export const defaultRoomSettings: RoomSettings = {
   speedClass: "100",
   mode: "race",
   cupId: "starter-cup",
+  mirror: false,
+  weather: "dry",
+  bumping: true,
+  itemFrequency: "normal",
 };
 
 /** Quick reactions anyone in a room can send. Drawn as emoji by the web app. */
@@ -192,6 +202,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
       token: playerTokenSchema.optional(),
       driver: driverStyleSchema.optional(),
       paint: kartPaintSchema.optional(),
+      body: kartBodySchema.optional(),
     })
     .strict(),
   z
@@ -203,6 +214,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
       requestId,
       style: driverStyleSchema,
       paint: kartPaintSchema.optional(),
+      body: kartBodySchema.optional(),
     })
     .strict(),
   z.object({ type: z.literal("start"), requestId, setupVersion }).strict(),
