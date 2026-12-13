@@ -21,6 +21,7 @@ import {
   raceResults,
   roomCodeSchema,
   takeToken,
+  uniqueNickname,
   type ClientMessage,
   type DriverStyle,
   type GrandPrixState,
@@ -528,7 +529,12 @@ export class KartRoom extends DurableObject<Env> {
     const connected = this.connectedIds();
     if (player) {
       issuedToken = message.token;
-      player.name = message.name;
+      player.name = uniqueNickname(
+        message.name,
+        [...this.players.values()]
+          .filter((other) => other.playerId !== player!.playerId)
+          .map((other) => other.name),
+      );
       if (message.driver) player.driver = message.driver;
       if (message.paint) player.paint = message.paint;
       delete player.disconnectedAt;
@@ -565,7 +571,10 @@ export class KartRoom extends DurableObject<Env> {
       }
       player = {
         playerId: `p-${randomId(12)}`,
-        name: message.name,
+        name: uniqueNickname(
+          message.name,
+          [...this.players.values()].map((other) => other.name),
+        ),
         tokenHash: tokenHash!,
         driver: message.driver ?? defaultDriverStyle(this.players.size),
         paint: message.paint ?? defaultKartPaint(this.players.size),

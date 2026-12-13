@@ -18,6 +18,7 @@ import { grandPrixRowSchema, kartCupIdSchema, kartCups } from "./grand-prix.ts";
 import { kartTrackIdSchema } from "./kart/kart-tracks.ts";
 import { kartTrackId } from "./kart/kart-race-schema.ts";
 import { kartDnfReasonSchema } from "./kart/kart-recap.ts";
+import { checkNickname } from "./nickname.ts";
 
 /** Humans in one online room. CPU racers fill the grid on top of this. */
 export const maxRoomPlayers = 8;
@@ -38,7 +39,11 @@ export const nicknameSchema = z
   .trim()
   .min(1, "Choose a name.")
   .max(16, "Keep your name to 16 characters.")
-  .regex(/^[^<>\u0000-\u001f]+$/, "Use letters, numbers and simple punctuation.");
+  .regex(/^[^<>\u0000-\u001f]+$/, "Use letters, numbers and simple punctuation.")
+  .superRefine((name, ctx) => {
+    const check = checkNickname(name);
+    if (!check.ok) ctx.addIssue({ code: "custom", message: check.message });
+  });
 /** Random, room-scoped credential. Never a device fingerprint. */
 export const playerTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
 export const playerIdSchema = z.string().regex(/^p-[A-Za-z0-9_-]{8,32}$/);
