@@ -7,7 +7,14 @@ import {
   reduceKart,
   type KartRace,
 } from "../src/index.ts";
-import { isKartCpuId, kartCpuInput, kartCpuNames } from "../src/kart/kart-cpu.ts";
+import {
+  cpuShouldUseItem,
+  isKartCpuId,
+  kartCpuInput,
+  kartCpuNames,
+  kartCpuPersonalities,
+  kartCpuPersonality,
+} from "../src/kart/kart-cpu.ts";
 import { parkRoute, parkTrackId } from "../src/kart/kart-park.ts";
 import { harbourTrackId as importedTrackId } from "../src/kart/kart-harbour.ts";
 
@@ -131,19 +138,130 @@ it("ends the race when the guests are done and shares points by guest rank only"
   expect(table.find((r) => r.playerId === "b")).toMatchObject({ points: 50 });
 });
 
-it("never hands a CPU racer an item", () => {
+it("hands CPU racers items from boxes and lets them use them", () => {
   let race = createKartRace("r", guest, {
     trackId: parkTrackId,
     seedGrid: true,
-    cpu: 2,
+    cpu: 4,
     itemRules: { version: 1 },
   });
-  for (let t = 200; t <= 30_000; t += 200)
+  for (let t = 200; t <= 60_000; t += 200)
     race = reduceKart(race, { type: "tick", elapsedMs: t });
-  for (const cpu of race.drivers.filter((d) => d.cpu)) {
-    expect(cpu.power?.item ?? null).toBeNull();
-    expect(cpu.power?.collections ?? 0).toBe(0);
+  const cpus = race.drivers.filter((d) => d.cpu);
+  // They collect by the same table as everyone…
+  expect(
+    cpus.reduce((sum, cpu) => sum + (cpu.power?.collections ?? 0), 0),
+  ).toBeGreaterThan(0);
+  // …and at least one item has been spent rather than held forever.
+  const held = cpus.filter((cpu) => cpu.power?.item).length;
+  const collected = cpus.reduce((sum, cpu) => sum + (cpu.power?.collections ?? 0), 0);
+  expect(collected).toBeGreaterThan(held);
+  // Deterministic: the same race replays identically.
+  let again = createKartRace("r", guest, {
+    trackId: parkTrackId,
+    seedGrid: true,
+    cpu: 4,
+    itemRules: { version: 1 },
+  });
+  for (let t = 200; t <= 60_000; t += 200)
+    again = reduceKart(again, { type: "tick", elapsedMs: t });
+  expect(again.drivers.map((d) => [d.x, d.z, d.power?.collections])).toEqual(
+    race.drivers.map((d) => [d.x, d.z, d.power?.collections]),
+  );
+});
+
+it("drifts through a bend at speed and not on a straight", () => {
+  const pose = parkRoute.point(60);
+  const straight = kartCpuInput(
+    { x: pose.x, z: pose.z, heading: pose.heading, speed: 24 },
+    parkTrackId,
+    0.95,
+    0,
+    1,
+  );
+  expect(straight.drift).toBe(false);
+  // Heading well off the route direction at speed: a bend worth drifting.
+  const bend = kartCpuInput(
+    { x: pose.x, z: pose.z, heading: pose.heading - 0.55, speed: 24 },
+    parkTrackId,
+    0.95,
+    0,
+    1,
+  );
+  expect(bend.drift).toBe(true);
+  expect(bend.gas).toBe(true);
+  // Too slow to charge anything: no drift.
+  const slow = kartCpuInput(
+    { x: pose.x, z: pose.z, heading: pose.heading - 0.55, speed: 4 },
+    parkTrackId,
+    0.95,
+    0,
+    1,
+  );
+  expect(slow.drift).toBe(false);
+});
+
+it("gives every CPU a distinct personality with a bio", () => {
+  expect(kartCpuPersonalities).toHaveLength(7);
+  expect(new Set(kartCpuPersonalities.map((p) => p.trait)).size).toBe(7);
+  for (const personality of kartCpuPersonalities) {
+    expect(personality.bio.length).toBeGreaterThan(10);
+    expect(kartCpuNames).toContain(personality.name);
   }
+  expect(kartCpuPersonality(1).driftLove).toBeGreaterThan(
+    kartCpuPersonality(4).driftLove,
+  );
+});
+
+it("uses items by readable rules, keener at higher skill", () => {
+  const base = {
+    index: 0,
+    collections: 1,
+    bendSharpness: 0.1,
+    speed: 20,
+  };
+  // Turbo on a straight sometimes; never into a sharp bend.
+  const turboUses = Array.from({ length: 30 }, (_, s) =>
+    cpuShouldUseItem({ ...base, item: "turbo", skill: 0.95, elapsedMs: s * 1000 }),
+  ).filter(Boolean).length;
+  expect(turboUses).toBeGreaterThan(0);
+  expect(
+    cpuShouldUseItem({
+      ...base,
+      item: "turbo",
+      skill: 0.95,
+      elapsedMs: 0,
+      bendSharpness: 0.9,
+    }),
+  ).toBe(false);
+  // Oil only with someone behind; homing only with a target ahead.
+  for (let s = 0; s < 30; s++) {
+    expect(
+      cpuShouldUseItem({ ...base, item: "oil", skill: 0.95, elapsedMs: s * 1000 }),
+    ).toBe(false);
+    expect(
+      cpuShouldUseItem({ ...base, item: "homing", skill: 0.95, elapsedMs: s * 1000 }),
+    ).toBe(false);
+  }
+  const hardUses = Array.from({ length: 60 }, (_, s) =>
+    cpuShouldUseItem({
+      ...base,
+      item: "homing",
+      skill: 1.05,
+      elapsedMs: s * 1000,
+      aheadM: 40,
+    }),
+  ).filter(Boolean).length;
+  const easyUses = Array.from({ length: 60 }, (_, s) =>
+    cpuShouldUseItem({
+      ...base,
+      item: "homing",
+      skill: 0.7,
+      elapsedMs: s * 1000,
+      aheadM: 40,
+    }),
+  ).filter(Boolean).length;
+  expect(hardUses).toBeGreaterThan(easyUses);
 });
 
 it("puts a CPU kart stuck against a barrier back on its last safe point", () => {
