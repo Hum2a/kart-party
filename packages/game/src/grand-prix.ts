@@ -2,7 +2,13 @@ import { z } from "zod";
 import { kartTrackId, type KartTrackId } from "./kart/kart-race-schema.ts";
 import { parkTrackId } from "./kart/kart-park.ts";
 import { harbourTrackId } from "./kart/kart-harbour.ts";
-import { beachTrackId, cityTrackId, summitTrackId } from "./kart/kart-track-ids.ts";
+import {
+  beachTrackId,
+  cityTrackId,
+  orchardTrackId,
+  pocketTrackId,
+  summitTrackId,
+} from "./kart/kart-track-ids.ts";
 import type { RaceResult } from "./protocol.ts";
 
 /** Points for first to eighth. Ninth and below, and racers who do not finish, score nothing. */
@@ -36,6 +42,11 @@ export const kartCups = [
     tracks: [cityTrackId, summitTrackId, harbourTrackId],
   },
   {
+    id: "party-cup",
+    name: "Party Cup",
+    tracks: [pocketTrackId, orchardTrackId, kartTrackId],
+  },
+  {
     id: "grand-tour",
     name: "Grand Tour",
     tracks: [
@@ -45,6 +56,8 @@ export const kartCups = [
       harbourTrackId,
       cityTrackId,
       summitTrackId,
+      orchardTrackId,
+      pocketTrackId,
     ],
   },
 ] as const satisfies readonly KartCup[];

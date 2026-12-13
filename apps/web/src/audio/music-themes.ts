@@ -13,6 +13,8 @@ export type ThemeId =
   | "city-v1"
   | "summit-v1"
   | "beach-v1"
+  | "orchard-v1"
+  | "pocket-v1"
   | "podium";
 
 const scales = {
@@ -215,6 +217,56 @@ export const themes: Record<ThemeId, Theme> = {
       kick: "x.....x...x.....",
       snare: "....x.......x...",
       hat: "x.x.x.xxx.x.x.xx",
+    },
+  },
+  "orchard-v1": {
+    id: "orchard-v1",
+    name: "Cider Press Reel",
+    bpm: 132,
+    root: 47,
+    scale: "dorian",
+    progression: [0, 3, 6, 3, 0, 3, 4, 6],
+    bass: "R . 5 R . 5 R .",
+    arp: "0 1 2 1 3 2 1 2 0 1 2 1 3 2 3 2",
+    lead: [
+      "4 . 5 4 2 . 4 .",
+      "6 - 5 4 . . . .",
+      "3 . 4 3 2 . 3 .",
+      "2 - - . . . . .",
+      "4 . 5 6 7 . 6 .",
+      "8 - 7 6 5 . 4 .",
+      "5 . 4 3 4 . 5 .",
+      "4 - - - . . . .",
+    ],
+    drums: {
+      kick: "x.....x...x.....",
+      snare: "....x.......x...",
+      hat: "x.x.x.x.x.x.x.x.",
+    },
+  },
+  "pocket-v1": {
+    id: "pocket-v1",
+    name: "Village Green Dash",
+    bpm: 148,
+    root: 52,
+    scale: "major",
+    progression: [0, 4, 5, 4, 0, 4, 3, 4],
+    bass: "R R . R 5 . R R",
+    arp: "0 2 1 2 3 2 1 2 0 2 1 2 3 2 1 0",
+    lead: [
+      "7 . 6 7 8 . 7 .",
+      "6 - 5 . 4 . . .",
+      "5 . 6 5 4 . 5 .",
+      "4 - - . . . . .",
+      "7 . 8 9 8 . 7 .",
+      "6 - 7 6 5 . 4 .",
+      "3 . 4 5 6 . 7 .",
+      "8 - - - . . . .",
+    ],
+    drums: {
+      kick: "x...x...x...x...",
+      snare: "....x.......x...",
+      hat: "xxxxxxxxxxxxxxxx",
     },
   },
   podium: {

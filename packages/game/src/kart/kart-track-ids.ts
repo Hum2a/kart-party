@@ -5,3 +5,5 @@
 export const cityTrackId = "city-v1" as const;
 export const summitTrackId = "summit-v1" as const;
 export const beachTrackId = "beach-v1" as const;
+export const orchardTrackId = "orchard-v1" as const;
+export const pocketTrackId = "pocket-v1" as const;
