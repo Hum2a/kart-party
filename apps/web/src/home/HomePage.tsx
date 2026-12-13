@@ -86,10 +86,14 @@ export function HomePage() {
           </LinkButton>
         </div>
         {schoolDone ? null : (
-          <p className="text-muted">
-            New here? Learn braking, drifting, boosts and items in short driving school
-            exercises.
-          </p>
+          <section className="panel grid gap-2 p-4" aria-label="Getting started">
+            <h2 className="font-bold">New here?</h2>
+            <ol className="list-decimal pl-5 text-muted">
+              <li>Try driving school for braking, drifting and boosts.</li>
+              <li>Race a quick practice against easy rivals.</li>
+              <li>Share a room code and race friends on their phones.</li>
+            </ol>
+          </section>
         )}
       </motion.header>
       <section className="panel grid gap-2 p-5" aria-labelledby="daily-heading">

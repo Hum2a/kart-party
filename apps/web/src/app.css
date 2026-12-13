@@ -432,3 +432,18 @@ body {
     padding: 0.6rem 0.8rem;
   }
 }
+
+html {
+  font-size: calc(16px * var(--text-scale, 1));
+}
+html[data-contrast="high"] {
+  --background: #05060f;
+  --foreground: #ffffff;
+  --muted: #d6d9ff;
+  --surface: #10142e;
+  --line: #8b93d8;
+}
+.kart-hud-stack,
+.kart-phone-hud {
+  font-size: calc(1rem * var(--hud-scale, 1));
+}

@@ -728,6 +728,14 @@ function PracticeRace({
               <Button variant="secondary" onClick={onChange}>
                 Quit to setup
               </Button>
+              <p className="text-sm text-muted">
+                Controls: steer, accelerate, brake, hold Drift through bends and release
+                for a boost. Press Drift in the air for a trick. Full remapping and
+                assists are in Settings.
+              </p>
+              <LinkButton to="/settings" variant="secondary">
+                Quick settings
+              </LinkButton>
             </div>
           </dialog>
         </div>

@@ -271,6 +271,78 @@ export function SettingsPage() {
           checked={settings.colourSafe}
           onChange={(colourSafe) => updateSettings({ colourSafe })}
         />
+        <Range
+          label="HUD size"
+          value={settings.hudScale}
+          min={0.8}
+          max={1.3}
+          step={0.05}
+          shown={`${Math.round(settings.hudScale * 100)}%`}
+          onChange={(hudScale) => updateSettings({ hudScale })}
+        />
+        <Range
+          label="Text size"
+          value={settings.textScale}
+          min={0.9}
+          max={1.4}
+          step={0.05}
+          shown={`${Math.round(settings.textScale * 100)}%`}
+          onChange={(textScale) => updateSettings({ textScale })}
+        />
+        <Toggle
+          label="High contrast"
+          note="Stronger text and panel contrast across menus and the HUD."
+          checked={settings.highContrast}
+          onChange={(highContrast) => updateSettings({ highContrast })}
+        />
+        <Toggle
+          label="Sound captions"
+          note="Shows captions for important race sounds, like item hits and the final lap."
+          checked={settings.captions}
+          onChange={(captions) => updateSettings({ captions })}
+        />
+        <Toggle
+          label="Auto-accelerate"
+          note="The kart accelerates by itself; you steer, brake and drift."
+          checked={settings.autoAccelerate}
+          onChange={(autoAccelerate) => updateSettings({ autoAccelerate })}
+        />
+        <Toggle
+          label="Steering assist"
+          note="Gently steadies steering towards the racing line."
+          checked={settings.steeringAssist}
+          onChange={(steeringAssist) => updateSettings({ steeringAssist })}
+        />
+        <Range
+          label="Touch control size"
+          value={settings.touchScale}
+          min={0.8}
+          max={1.4}
+          step={0.05}
+          shown={`${Math.round(settings.touchScale * 100)}%`}
+          onChange={(touchScale) => updateSettings({ touchScale })}
+        />
+        <Range
+          label="Touch control opacity"
+          value={settings.touchOpacity}
+          min={0.4}
+          max={1}
+          step={0.05}
+          shown={`${Math.round(settings.touchOpacity * 100)}%`}
+          onChange={(touchOpacity) => updateSettings({ touchOpacity })}
+        />
+        <Toggle
+          label="Left-handed touch layout"
+          note="Pedals on the left, steering on the right."
+          checked={settings.leftHanded}
+          onChange={(leftHanded) => updateSettings({ leftHanded })}
+        />
+        <Toggle
+          label="Tilt steering"
+          note="Tilt your phone to steer. Needs motion permission on some phones."
+          checked={settings.tiltSteering}
+          onChange={(tiltSteering) => updateSettings({ tiltSteering })}
+        />
         <ul className="flex flex-wrap gap-2" aria-label="Kart paint preview">
           {kartPaints.map((paint) => (
             <li

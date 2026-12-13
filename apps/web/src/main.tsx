@@ -16,7 +16,14 @@ installAudioLifecycle();
 installPwa();
 // CSS reads the racer's own motion choice from here; the device setting has its own media query.
 const applyMotion = () => {
-  document.documentElement.dataset.motion = getSettings().motion;
+  const settings = getSettings();
+  document.documentElement.dataset.motion = settings.motion;
+  document.documentElement.dataset.contrast = settings.highContrast ? "high" : "normal";
+  document.documentElement.style.setProperty(
+    "--text-scale",
+    String(settings.textScale),
+  );
+  document.documentElement.style.setProperty("--hud-scale", String(settings.hudScale));
 };
 applyMotion();
 subscribeSettings(applyMotion);
@@ -39,12 +46,23 @@ const SettingsPage = lazy(() =>
 const WhatsNewPage = lazy(() => import("./releases/WhatsNewPage"));
 const KartLab = import.meta.env.DEV ? lazy(() => import("./kart/KartLab")) : null;
 
+const loadingTips = [
+  "Drift through bends and release for a boost.",
+  "Tuck behind a rival to charge a slipstream.",
+  "Press Drift in the air off a ramp, land cleanly for a trick boost.",
+  "Items favour racers at the back — a race is never over early.",
+  "Hold Look back (Q) to check who is behind you.",
+];
 function Loading() {
+  const tip = loadingTips[new Date().getMinutes() % loadingTips.length];
   return (
-    <main className="grid min-h-dvh place-items-center">
-      <p role="status" className="text-lg text-muted">
-        Warming up the engines…
-      </p>
+    <main className="grid min-h-dvh place-items-center px-4 text-center">
+      <div className="grid gap-2">
+        <p role="status" className="text-lg text-muted">
+          Warming up the engines…
+        </p>
+        <p className="text-sm text-muted">Tip: {tip}</p>
+      </div>
     </main>
   );
 }
