@@ -64,6 +64,8 @@ import {
   type SavedCup,
 } from "./persistence";
 import { Garage } from "./Garage";
+import { LeaderboardPanel } from "./LeaderboardPanel";
+import { boardFor } from "../api/leaderboard";
 import { recordPersonalStats } from "./progression";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
@@ -510,6 +512,13 @@ function PracticeSetupForm({
               : "Start race"}
         </Button>
       </form>
+      {timeTrial ? (
+        <LeaderboardPanel
+          board={boardFor(trackId, rules.laps, rules.speedClass)}
+          name={name}
+          ghost={ghost}
+        />
+      ) : null}
       <Garage />
     </main>
   );
