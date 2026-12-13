@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
@@ -96,7 +97,10 @@ export function TouchController({
   }, []);
   const pad =
     layout === "auto" ? steeringDefault !== "slider" && touchScreen : layout === "pad";
-  const swapped = useSetting((value) => value.steering.swapSides);
+  const swapped = useSetting((value) => value.steering.swapSides || value.leftHanded);
+  const touchScale = useSetting((value) => value.touchScale);
+  const touchOpacity = useSetting((value) => value.touchOpacity);
+  const tiltSteering = useSetting((value) => value.tiltSteering);
   const keys = useSetting((value) => value.keys);
   const pointers = useRef(new Map<number, keyof KartControls>());
   const mouse = useRef<number | null>(null);
@@ -136,6 +140,15 @@ export function TouchController({
   });
   const controls = input.controls,
     emit = input.touch;
+  useEffect(() => {
+    if (!tiltSteering) return;
+    const onTilt = (event: DeviceOrientationEvent) => {
+      if (event.gamma === null) return;
+      emit({ steer: Math.max(-1, Math.min(1, event.gamma / 35)) });
+    };
+    window.addEventListener("deviceorientation", onTilt);
+    return () => window.removeEventListener("deviceorientation", onTilt);
+  }, [tiltSteering, emit]);
   const releaseMouse = (pointerId: number) => {
     if (mouse.current !== pointerId) return;
     mouse.current = null;
@@ -336,6 +349,12 @@ export function TouchController({
         className="kart-controller"
         data-swapped={swapped}
         aria-label="Kart touch controls"
+        style={
+          {
+            "--touch-scale": touchScale,
+            opacity: touchOpacity,
+          } as CSSProperties
+        }
       >
         <div className="kart-steering">
           <label htmlFor="kart-steering">

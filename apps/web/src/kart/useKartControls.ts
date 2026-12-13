@@ -53,9 +53,12 @@ export function useKartControls(options: {
   const publish = useCallback((channel: Channel, patch: Partial<KartControls>) => {
     const all = channels.current;
     all[channel] = { ...all[channel], ...patch };
+    const settings = getSettings();
+    const rawSteer = all.keyboard.steer || all.touch.steer || all.gamepad.steer;
     const next = {
-      steer: all.keyboard.steer || all.touch.steer || all.gamepad.steer,
-      gas: all.keyboard.gas || all.touch.gas || all.gamepad.gas,
+      steer: settings.steeringAssist ? rawSteer * 0.75 : rawSteer,
+      gas:
+        settings.autoAccelerate || all.keyboard.gas || all.touch.gas || all.gamepad.gas,
       brake: all.keyboard.brake || all.touch.brake || all.gamepad.brake,
       drift: all.keyboard.drift || all.touch.drift || all.gamepad.drift,
     };
