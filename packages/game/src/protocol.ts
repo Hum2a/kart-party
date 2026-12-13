@@ -58,7 +58,7 @@ export const roomSettingsSchema = z
     items: z.enum(raceItemModes),
     speedClass: z.enum(kartSpeedClasses),
     /** A single race on `trackId`, or a Grand Prix over every track of `cupId`. */
-    mode: z.enum(["race", "grandPrix"]),
+    mode: z.enum(["race", "grandPrix", "playlist"]),
     cupId: kartCupIdSchema,
     /** Lobby rules (#60); defaults keep older stored settings valid. */
     mirror: z.boolean().default(false),
@@ -105,7 +105,7 @@ export const publicRoomSchema = z
     /** Places available to new arrivals, excluding seats held for reconnect. */
     openSeats: z.number().int().min(1).max(maxRoomPlayers).optional(),
     phase: z.enum(["lobby", "countdown", "racing", "results"]),
-    mode: z.enum(["race", "grandPrix"]),
+    mode: z.enum(["race", "grandPrix", "playlist"]),
     trackId: kartTrackIdSchema,
     cupId: kartCupIdSchema,
     updatedAt: z.number().int().nonnegative(),

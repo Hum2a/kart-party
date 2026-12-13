@@ -36,4 +36,5 @@ export * from "./nickname.ts";
 export * from "./protocol.ts";
 export * from "./session.ts";
 export * from "./grand-prix.ts";
+export * from "./modes.ts";
 export * from "./ghost.ts";

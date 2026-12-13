@@ -17,6 +17,7 @@ import {
   kartTickMs,
   maxClientMessageBytes,
   maxRoomPlayers,
+  playlistTrack,
   publicRoomTtlMs,
   raceResults,
   roomCodeSchema,
@@ -815,6 +816,9 @@ export class KartRoom extends DurableObject<Env> {
       )
         meta.grandPrix = { cupId: meta.settings.cupId, races: [] };
       trackId = grandPrixNextTrack(meta.grandPrix)!;
+    } else if (meta.settings.mode === "playlist") {
+      meta.grandPrix = undefined;
+      trackId = playlistTrack(meta.code, meta.raceCount);
     } else meta.grandPrix = undefined;
     this.session = RaceSession.create({
       raceId: meta.raceId,

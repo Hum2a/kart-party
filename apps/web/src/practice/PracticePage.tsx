@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Link, useSearchParams } from "react-router";
 import {
+  dailyChallenge,
   grandPrixDone,
   grandPrixCanCelebrate,
   grandPrixNextTrack,
@@ -94,6 +95,29 @@ const quickPlan = (): PracticePlan => ({
   },
 });
 
+const dailyPlan = (date: string): PracticePlan => {
+  const daily = dailyChallenge(date);
+  return {
+    mode: "timeTrial",
+    cupId: "starter-cup",
+    setup: {
+      mode: "timeTrial",
+      name: savedName() || "Racer",
+      driver: savedDriver() ?? "racer",
+      paint: savedPaint() ?? "flame",
+      body: savedBody() ?? "balanced",
+      trackId: daily.trackId,
+      laps: daily.laps,
+      cpu: 0,
+      cpuLevel: "normal",
+      items: "off",
+      speedClass: daily.speedClass,
+      mirror: daily.mirror,
+      weather: daily.weather,
+    },
+  };
+};
+
 export function PracticePage() {
   usePreloadRaceChunk();
   const [search, setSearch] = useSearchParams();
@@ -133,6 +157,11 @@ export function PracticePage() {
   if (!plan)
     return search.get("quick") === "1" ? (
       <QuickPractice onStart={() => start(quickPlan())} />
+    ) : search.get("daily") ? (
+      <QuickPractice
+        daily={search.get("daily")!}
+        onStart={() => start(dailyPlan(search.get("daily")!))}
+      />
     ) : (
       <PracticeSetupForm
         onStart={start}
@@ -151,6 +180,21 @@ export function PracticePage() {
       showSplits={plan.showSplits !== false}
       cupNotice={cupNotice}
       onFinished={(results) => {
+        const dailyDate = search.get("daily");
+        if (dailyDate) {
+          try {
+            const done = JSON.parse(
+              localStorage.getItem("kart-party:daily-done") ?? "[]",
+            ) as string[];
+            if (!done.includes(dailyDate))
+              localStorage.setItem(
+                "kart-party:daily-done",
+                JSON.stringify([...done, dailyDate]),
+              );
+          } catch {
+            // Storage unavailable; the streak simply does not persist.
+          }
+        }
         if (!grandPrix || grandPrixDone(grandPrix)) return;
         const next = { ...grandPrix, races: [...grandPrix.races, results] };
         setGrandPrix(next);
@@ -169,7 +213,7 @@ export function PracticePage() {
   );
 }
 
-function QuickPractice({ onStart }: { onStart: () => void }) {
+function QuickPractice({ onStart, daily }: { onStart: () => void; daily?: string }) {
   useMusic("menu");
   return (
     <main className="mx-auto grid max-w-xl gap-6 px-4 pb-16 pt-8">
@@ -177,12 +221,18 @@ function QuickPractice({ onStart }: { onStart: () => void }) {
         ← Home
       </LinkButton>
       <section className="panel grid gap-4 p-5">
-        <h1 className="wordmark text-4xl">Quick practice</h1>
+        <h1 className="wordmark text-4xl">
+          {daily ? "Daily challenge" : "Quick practice"}
+        </h1>
         <p className="text-muted">
-          One lap of Party Ring at 50cc, with three easy rivals and no items.
+          {daily
+            ? `Today's seeded time trial (${daily}). Same track and rules for everyone.`
+            : "One lap of Party Ring at 50cc, with three easy rivals and no items."}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onStart}>Start quick race</Button>
+          <Button onClick={onStart}>
+            {daily ? "Start daily challenge" : "Start quick race"}
+          </Button>
           <LinkButton to="/practice" variant="secondary">
             Choose race settings
           </LinkButton>
