@@ -9,6 +9,7 @@ import {
   type KartTrackId,
   type RoomSettings,
 } from "@kart-party/game";
+import { noteStorageFailure } from "../storage-health";
 
 /**
  * Personal bests for one course, lap count and engine class, kept in this
@@ -84,11 +85,15 @@ const browserStorage = () => {
 };
 
 function save(storage: Storage | undefined, key: string, value: string): boolean {
-  if (!storage) return false;
+  if (!storage) {
+    noteStorageFailure();
+    return false;
+  }
   try {
     storage.setItem(key, value);
     return true;
   } catch {
+    noteStorageFailure();
     return false;
   }
 }
