@@ -40,6 +40,7 @@ function fakePlayer(): MusicPlayer {
     playing: null,
     play: vi.fn(),
     setTempo: vi.fn(),
+    setIntensity: vi.fn(),
     stop: vi.fn(),
     dispose: vi.fn(),
   };

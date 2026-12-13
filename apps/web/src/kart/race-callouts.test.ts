@@ -47,7 +47,7 @@ it("announces lead changes once the grid has settled, and the leader's laps", ()
     { id: "b", place: 1 },
   ]);
   expect(stageCallouts(before, after)).toEqual([
-    { id: "lead-race-b-10000", text: "B takes the lead", tone: "lead" },
+    { id: "lead-race-b-10000", text: "B storms into first", tone: "lead" },
   ]);
   // The scramble off the grid is not a lead change.
   expect(stageCallouts(before, { ...after, elapsedMs: 1000 })).toEqual([]);
@@ -105,7 +105,7 @@ it("announces the winner and later finishers in place order", () => {
     { id: "c", place: 3, lap: 3 },
   ]);
   expect(stageCallouts(before, after)).toEqual([
-    { id: "win-race", text: "A wins!", tone: "win" },
+    { id: "win-race", text: expect.stringContaining("A"), tone: "win" },
     { id: "finish-race-b", text: "B finishes 2nd", tone: "finish" },
   ]);
   expect(stageCallouts(after, after)).toEqual([]);

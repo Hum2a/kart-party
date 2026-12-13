@@ -35,7 +35,14 @@ export type SfxName =
   | "land"
   | "podium"
   | "ui-tap"
-  | "ui-confirm";
+  | "ui-confirm"
+  | "scrape"
+  | "gravel"
+  | "splash"
+  | "engine"
+  | "item-magnet"
+  | "item-gust"
+  | "trick";
 
 export const sfxNames: readonly SfxName[] = [
   "count",
@@ -68,6 +75,13 @@ export const sfxNames: readonly SfxName[] = [
   "podium",
   "ui-tap",
   "ui-confirm",
+  "scrape",
+  "gravel",
+  "splash",
+  "engine",
+  "item-magnet",
+  "item-gust",
+  "trick",
 ];
 
 type Graph = NonNullable<ReturnType<Mixer["graph"]>>;
@@ -445,11 +459,51 @@ const recipes: Record<SfxName, (g: Graph, out: AudioNode, noise: AudioBuffer) =>
         "triangle",
         0.07,
       ),
+    scrape: (g, out, n) =>
+      noiseBurst(g, out, n, { freq: 3200, to: 1400, dur: 0.22, gain: 0.1, q: 6 }),
+    gravel: (g, out, n) =>
+      noiseBurst(g, out, n, { freq: 900, dur: 0.3, gain: 0.12, q: 0.7 }),
+    splash: (g, out, n) =>
+      noiseBurst(g, out, n, {
+        freq: 2400,
+        to: 500,
+        dur: 0.4,
+        gain: 0.14,
+        type: "lowpass",
+      }),
+    engine: (g, out) =>
+      tone(g, out, {
+        type: "sawtooth",
+        freq: 82,
+        to: 164,
+        dur: 0.35,
+        gain: 0.045,
+        lowpass: 700,
+      }),
+    "item-magnet": (g, out) =>
+      tone(g, out, { type: "sine", freq: 520, to: 1040, dur: 0.3, gain: 0.1 }),
+    "item-gust": (g, out, n) =>
+      noiseBurst(g, out, n, { freq: 400, to: 1800, dur: 0.45, gain: 0.16 }),
+    trick: (g, out) =>
+      phrase(
+        g,
+        out,
+        [
+          [76, 0, 0.07],
+          [83, 0.07, 0.07],
+          [88, 0.14, 0.14],
+        ],
+        "square",
+        0.08,
+      ),
   };
 
 /** Effects closer than this are merged, so a burst of cues never stacks into noise. */
 const minGapMs: Partial<Record<SfxName, number>> = {
   bump: 250,
+  scrape: 300,
+  gravel: 400,
+  engine: 350,
   "drift-1": 120,
   count: 300,
 };
@@ -461,6 +515,7 @@ export function playSfx(
   name: SfxName,
   target: Mixer = mixer(),
   now = performance.now(),
+  spatial?: { pan: number; distance: number },
 ) {
   const g = target.graph();
   const noise = target.noise();
@@ -471,7 +526,22 @@ export function playSfx(
   if (gap && now - (played.get(name) ?? -Infinity) < gap) return false;
   played.set(name, now);
   try {
-    recipes[name](g, g.sfx, noise);
+    let out: AudioNode = g.sfx;
+    if (spatial) {
+      // Spatial audio (#73): pan by bearing, quieter with distance.
+      const gain = g.ctx.createGain();
+      gain.gain.value = Math.max(0.08, Math.min(1, 14 / (14 + spatial.distance)));
+      try {
+        const panner = g.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, spatial.pan));
+        gain.connect(panner);
+        panner.connect(g.sfx);
+      } catch {
+        gain.connect(g.sfx);
+      }
+      out = gain;
+    }
+    recipes[name](g, out, noise);
     return true;
   } catch {
     return false;

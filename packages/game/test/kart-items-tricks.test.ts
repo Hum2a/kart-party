@@ -36,7 +36,7 @@ describe("new items and ramp tricks", () => {
   });
 
   it("a trick pressed in the air pays a boost on a clean landing", () => {
-    let body = {
+    let body: ReturnType<typeof createDrivingBody> = {
       ...createDrivingBody(0, 0, 0),
       vx: 20,
       height: 1,

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";
-import type { KartRaceView } from "@kart-party/game";
+import { kartTrackName, type KartRaceView } from "@kart-party/game";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { buzz } from "../device/haptics";
 import { playSfx } from "../audio/sfx";
@@ -44,6 +44,13 @@ export function KartCountdown({
       aria-live={enabled ? "assertive" : "off"}
       aria-atomic="true"
     >
+      {beat !== null && beat !== "GO" && race ? (
+        <p className="kart-countdown-track">
+          {kartTrackName(race.trackId)}
+          {race.mirror ? " · mirrored" : ""}
+          {race.weather && race.weather !== "dry" ? ` · ${race.weather}` : ""}
+        </p>
+      ) : null}
       <AnimatePresence>
         {beat !== null ? (
           <motion.span

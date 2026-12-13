@@ -21,6 +21,7 @@ export function kartCameraPose(
   boost = 0,
   distance = 1,
   lookBack = false,
+  feel: { drift?: number; shake?: number } = {},
 ): {
   position: readonly [number, number, number];
   target: readonly [number, number, number];
@@ -33,6 +34,8 @@ export function kartCameraPose(
     Number.isFinite(distance) && distance > 0
       ? Math.max(0.5, Math.min(2, distance))
       : 1;
+  const swing = reduced ? 0 : Math.max(-1, Math.min(1, feel.drift ?? 0)) * 1.6;
+  const shake = reduced ? 0 : Math.max(0, Math.min(1, feel.shake ?? 0)) * 0.35;
   if (lookBack && !reduced)
     return {
       position: [
@@ -49,9 +52,9 @@ export function kartCameraPose(
       }
     : {
         position: [
-          pose.x - c * (9 * scale + pullback),
-          6 * scale + height,
-          pose.z - s * (9 * scale + pullback),
+          pose.x - c * (9 * scale + pullback) - s * swing,
+          6 * scale + height + shake,
+          pose.z - s * (9 * scale + pullback) + c * swing,
         ] as const,
         target: [pose.x + c * 5, 0.8 + height, pose.z + s * 5] as const,
       };
