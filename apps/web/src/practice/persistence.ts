@@ -157,7 +157,7 @@ export function readSavedCup(): CupSave {
       return { status: "invalid" };
     const rounds = raceResultSchema.array().min(1).max(8).array().safeParse(cup.races);
     if (!rounds.success) return { status: "invalid" };
-    const { cupId, ...rules } = parsed.data;
+    const { cupId, mode: _mode, ...rules } = parsed.data;
     return {
       status: "ready",
       value: {

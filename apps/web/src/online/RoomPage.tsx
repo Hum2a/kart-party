@@ -1,6 +1,6 @@
 import { usePreloadRaceChunk } from "../kart/preload-race";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { AnimatePresence, motion } from "motion/react";
 import {
   kartCup,
@@ -53,6 +53,8 @@ import { lookupRoom, type RoomLookup } from "../api/rooms";
 export function RoomPage() {
   usePreloadRaceChunk();
   const params = useParams();
+  const [search] = useSearchParams();
+  const tvMode = search.get("tv") === "1";
   const code = roomCodeSchema.safeParse(params.code ?? "");
   const [identity, setIdentity] = useState<Identity | null>(() => {
     const name = savedName();
@@ -66,7 +68,7 @@ export function RoomPage() {
     );
   if (!identity)
     return <InviteGate key={code.data} code={code.data} onReady={setIdentity} />;
-  return <Room code={code.data} identity={identity} />;
+  return <Room code={code.data} identity={identity} tvMode={tvMode} />;
 }
 
 function InviteGate({
@@ -189,7 +191,15 @@ function NameGate({
 const stagePhase = { countdown: "grid", racing: "racing", results: "done" } as const;
 const serverNow = serverTime;
 
-function Room({ code, identity }: { code: string; identity: Identity }) {
+function Room({
+  code,
+  identity,
+  tvMode = false,
+}: {
+  code: string;
+  identity: Identity;
+  tvMode?: boolean;
+}) {
   const room = useRoom(code, identity);
   const [initialMap, setInitialMap] = useState(false);
   const [muteReactions, setMuteReactions] = useState(false);
@@ -302,6 +312,23 @@ function Room({ code, identity }: { code: string; identity: Identity }) {
             exit={{ opacity: 0 }}
             transition={{ duration: reduced ? 0.12 : 0.25 }}
           >
+            {tvMode && room.race ? (
+              <section
+                className="mx-auto grid max-w-6xl gap-2 px-4 pt-6"
+                aria-label="TV leaderboard"
+              >
+                <h2 className="wordmark text-4xl">
+                  {kartTrackName(room.race.trackId)}
+                </h2>
+                <ol className="grid gap-1 text-2xl font-bold sm:grid-cols-2">
+                  {room.race.leaderboard.map((row) => (
+                    <li key={row.playerId} className="panel px-4 py-2">
+                      {row.place}. {row.name}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
             <RaceView
               stage={stage}
               race={room.race}
@@ -735,9 +762,19 @@ function Lobby({
                       label: "Grand Prix",
                       note: "A cup of races, points",
                     },
+                    {
+                      value: "playlist",
+                      label: "Playlist",
+                      note: "Seeded track rotation",
+                    },
                   ]}
                 />
-                {settings.mode === "grandPrix" ? (
+                {settings.mode === "playlist" ? (
+                  <p className="text-muted">
+                    Each race picks the next track from this room’s seeded rotation.
+                    Just keep pressing start.
+                  </p>
+                ) : settings.mode === "grandPrix" ? (
                   <CupPicker
                     value={settings.cupId}
                     onChange={(cupId) => change({ ...settings, cupId })}

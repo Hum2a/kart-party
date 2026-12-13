@@ -1,6 +1,11 @@
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import { kartTrackCatalogue } from "@kart-party/game";
+import {
+  dailyChallenge,
+  dailyStreak,
+  kartTrackCatalogue,
+  kartTrackName,
+} from "@kart-party/game";
 import { LinkButton } from "../ui/primitives";
 import { SoundButton } from "../audio/SoundSettings";
 import { TrackPreview } from "../race/TrackPreview";
@@ -18,6 +23,15 @@ export function HomePage() {
   const schoolDone = useSetting((value) => value.schoolDone);
   const updateReady = useUpdateReady();
   const unreadRelease = !hasSeenRelease(appVersion);
+  const today = new Date().toISOString().slice(0, 10);
+  const daily = dailyChallenge(today);
+  let dailyDone: string[] = [];
+  try {
+    dailyDone = JSON.parse(localStorage.getItem("kart-party:daily-done") ?? "[]");
+  } catch {
+    dailyDone = [];
+  }
+  const streak = dailyStreak(dailyDone, today);
   return (
     <main className="mx-auto grid max-w-5xl gap-10 px-4 pb-16 pt-10 sm:pt-16">
       <StorageNotice />
@@ -78,6 +92,27 @@ export function HomePage() {
           </p>
         )}
       </motion.header>
+      <section className="panel grid gap-2 p-5" aria-labelledby="daily-heading">
+        <h2 id="daily-heading" className="wordmark text-2xl">
+          Daily challenge
+        </h2>
+        <p className="text-muted">
+          {kartTrackName(daily.trackId)} · {daily.laps}{" "}
+          {daily.laps === 1 ? "lap" : "laps"} · {daily.speedClass}cc · {daily.weather}
+          {daily.mirror ? " · mirrored" : ""}
+          {streak ? ` · ${streak}-day streak` : ""}
+          {dailyDone.includes(today) ? " · done today ✓" : ""}
+        </p>
+        <div>
+          <LinkButton
+            to={`/practice?daily=${today}`}
+            variant="secondary"
+            className="min-w-44"
+          >
+            Race today’s challenge
+          </LinkButton>
+        </div>
+      </section>
 
       {updateReady ? (
         <p role="status" className="panel p-4 text-muted">
