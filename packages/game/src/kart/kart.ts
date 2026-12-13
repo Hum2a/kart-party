@@ -1184,7 +1184,18 @@ function stepDriver(
               allowed: allowedKartItems(race.itemRules),
               damageGrace: race.itemRules.version === 2,
               ...(race.itemRules.luck === "position"
-                ? { standing: () => kartStanding(race, d) }
+                ? {
+                    standing: () => {
+                      const standing = kartStanding(race, d);
+                      // Final lap (#43): last place rolls a little kinder.
+                      const finalLap =
+                        (race.laps ?? 1) > 1 &&
+                        (d.lapsDone ?? 0) >= (race.laps ?? 1) - 1;
+                      return finalLap && standing >= 0.99
+                        ? Math.min(1, standing + 0.15)
+                        : standing;
+                    },
+                  }
                 : {}),
             }
           : undefined,

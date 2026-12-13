@@ -14,11 +14,11 @@ export const slipstreamTuning = {
   /** Both karts must be moving at least this fast (metres a second). */
   minSpeed: 12,
   /** How long to stay in a wake before the draft is ready. */
-  chargeMs: 1000,
+  chargeMs: 800,
   /** How long the reduced drag lasts once it triggers. */
-  bonusMs: 1600,
-  /** Drag while slipstreaming; 0.7 gives about 12% more top speed. */
-  dragScale: 0.7,
+  bonusMs: 1800,
+  /** Drag while slipstreaming; 0.65 gives about 15% more top speed (#44). */
+  dragScale: 0.65,
 } as const;
 
 export type SlipstreamKart = {

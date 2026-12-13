@@ -50,6 +50,11 @@ export const createKartPowers = (): KartPowers => ({
   slowedUntil: 0,
   hits: [],
 });
+/** One shared post-hit grace period (#40): no second hit lands inside it. */
+export const postHitGraceMs = 1_000;
+/** How long a hit slows a kart, whatever the engine class. */
+export const postHitSlowMs = 1_600;
+
 /** Shared item damage outcome. The caller applies the existing driving slowdown. */
 export function applyKartItemHit(prior: KartPowers, now: number) {
   if (!Number.isSafeInteger(now) || now < 0) throw new RangeError("Invalid item time");
@@ -59,13 +64,13 @@ export function applyKartItemHit(prior: KartPowers, now: number) {
     ...prior,
     cooldowns: { ...prior.cooldowns },
     hits: [...prior.hits],
-    damageUntil: now + 300,
+    damageUntil: now + postHitGraceMs,
   };
   if (prior.shieldUntil > now) {
     powers.shieldUntil = 0;
     return { powers, hit: false, absorbed: true, immune: false };
   }
-  powers.slowedUntil = Math.max(prior.slowedUntil, now + 1600);
+  powers.slowedUntil = Math.max(prior.slowedUntil, now + postHitSlowMs);
   powers.turboUntil = 0;
   return { powers, hit: true, absorbed: false, immune: false };
 }
@@ -191,7 +196,7 @@ export function stepKartPowers(
     }
     if (next.shieldUntil > now) next.shieldUntil = 0;
     else {
-      next.slowedUntil = now + 1600;
+      next.slowedUntil = now + postHitSlowMs;
       next.turboUntil = 0;
       hit = true;
     }
