@@ -14,7 +14,8 @@ import {
   type RaceSession,
   type ServerMessage,
 } from "@kart-party/game";
-import { seatReservationMs, type KartRoom } from "../src/room.ts";
+import { maxRoomSockets, seatReservationMs, type KartRoom } from "../src/room.ts";
+import { roomCreationLimit } from "../src/directory.ts";
 import type { RoomDirectory } from "../src/directory.ts";
 
 type Client = {
@@ -153,6 +154,63 @@ describe("room API", () => {
     expect(malformed.status).toBe(404);
     const health = await SELF.fetch("https://kart.test/api/health");
     expect(await health.json()).toEqual({ ok: true, env: "local" });
+  });
+
+  it("rate-limits room creation per client address with 429 and Retry-After", async () => {
+    const headers = { "CF-Connecting-IP": "203.0.113.7" };
+    for (let i = 0; i < roomCreationLimit; i++) {
+      const response = await SELF.fetch("https://kart.test/api/rooms", {
+        method: "POST",
+        headers,
+      });
+      expect(response.status).toBe(201);
+    }
+    const limited = await SELF.fetch("https://kart.test/api/rooms", {
+      method: "POST",
+      headers,
+    });
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(await limited.json()).toMatchObject({ error: "rate-limited" });
+    // A different address is unaffected.
+    const other = await SELF.fetch("https://kart.test/api/rooms", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": "203.0.113.8" },
+    });
+    expect(other.status).toBe(201);
+  });
+
+  it("rejects a WebSocket upgrade from a mismatched Origin", async () => {
+    const code = await createRoom();
+    const refused = await SELF.fetch(`https://kart.test/api/rooms/${code}/ws`, {
+      headers: { Upgrade: "websocket", Origin: "https://elsewhere.example" },
+    });
+    expect(refused.status).toBe(403);
+    const sameSite = await SELF.fetch(`https://kart.test/api/rooms/${code}/ws`, {
+      headers: { Upgrade: "websocket", Origin: "https://kart.test" },
+    });
+    expect(sameSite.status).toBe(101);
+    sameSite.webSocket?.accept();
+    sameSite.webSocket?.close();
+    const localDev = await SELF.fetch(`https://kart.test/api/rooms/${code}/ws`, {
+      headers: { Upgrade: "websocket", Origin: "http://localhost:5173" },
+    });
+    expect(localDev.status).toBe(101);
+    localDev.webSocket?.accept();
+    localDev.webSocket?.close();
+  });
+
+  it("caps sockets per room and rejects oversized messages", async () => {
+    const code = await createRoom();
+    const clients: Client[] = [];
+    for (let i = 0; i < maxRoomSockets; i++) clients.push(await connect(code));
+    const overflow = await SELF.fetch(`https://kart.test/api/rooms/${code}/ws`, {
+      headers: { Upgrade: "websocket" },
+    });
+    expect(overflow.status).toBe(429);
+    clients[0]!.ws.send("x".repeat(4096));
+    const error = await clients[0]!.next("error");
+    expect(error.message).toBe("Message too large.");
   });
 });
 

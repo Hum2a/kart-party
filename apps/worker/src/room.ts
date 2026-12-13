@@ -45,6 +45,8 @@ export const idleRoomMs = 6 * 60 * 60 * 1000;
 const checkpointEveryTicks = 10;
 const listingRenewMs = publicRoomTtlMs / 3;
 export const seatReservationMs = 45_000;
+/** Sockets per room, including reconnects and not-yet-joined visitors (#6). */
+export const maxRoomSockets = maxRoomPlayers * 3;
 
 function newRaceMetrics() {
   return {
@@ -239,6 +241,8 @@ export class KartRoom extends DurableObject<Env> {
     if (!this.meta) return new Response("Room not found", { status: 404 });
     if (request.headers.get("Upgrade") !== "websocket")
       return new Response("Expected a WebSocket", { status: 426 });
+    if (this.ctx.getWebSockets().length >= maxRoomSockets)
+      return new Response("This room is full.", { status: 429 });
     const pair = new WebSocketPair();
     const version = new URL(request.url).searchParams.get("version") ?? "1";
     if (version !== String(roomProtocolVersion)) {

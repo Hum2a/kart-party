@@ -9,6 +9,35 @@ type Bindings = Env;
 const app = new Hono<{ Bindings: Bindings }>();
 
 const rooms = (env: Env) => env.KART_ROOM as DurableObjectNamespace<KartRoom>;
+const directory = (env: Env) =>
+  env.ROOM_DIRECTORY.get(env.ROOM_DIRECTORY.idFromName("public"));
+
+async function hashAddress(address: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`kart-party-room-creation:${address}`),
+  );
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+/**
+ * A browser socket must come from this site (or a local dev server). Requests
+ * with no Origin are non-browser clients and are left to the room's own
+ * checks; a mismatched Origin is always refused.
+ */
+export function originAllowed(requestUrl: string, origin: string | null): boolean {
+  if (!origin) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.host === new URL(requestUrl).host) return true;
+  return ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+}
 
 function newCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
@@ -20,6 +49,26 @@ function newCode(): string {
 app.get("/api/health", (c) => c.json({ ok: true, env: c.env.APP_ENV }));
 
 app.post("/api/rooms", async (c) => {
+  // Cloudflare sets CF-Connecting-IP on every real request and overwrites any
+  // client-supplied value. Without it (local tests) there is no address to
+  // count against, so creation proceeds uncounted rather than sharing a bucket.
+  const address = c.req.header("CF-Connecting-IP");
+  if (address) {
+    const retryAfter = await directory(c.env).claimRoomCreation(
+      await hashAddress(address),
+      Date.now(),
+    );
+    if (retryAfter > 0)
+      return c.json(
+        {
+          error: "rate-limited",
+          message:
+            "Lots of rooms created just now. Please wait a little and try again.",
+        },
+        429,
+        { "Retry-After": String(retryAfter) },
+      );
+  }
   const listed = c.req.query("listed") === "1";
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = newCode();
@@ -34,8 +83,7 @@ app.post("/api/rooms", async (c) => {
 
 /** Open public rooms for quick play. Room codes and counts only, never names. */
 app.get("/api/rooms/public", async (c) => {
-  const directory = c.env.ROOM_DIRECTORY.get(c.env.ROOM_DIRECTORY.idFromName("public"));
-  const rooms = await directory.list(Date.now());
+  const rooms = await directory(c.env).list(Date.now());
   return c.json({ rooms }, 200, { "Cache-Control": "no-store" });
 });
 
@@ -54,6 +102,8 @@ app.get("/api/rooms/:code/ws", async (c) => {
   if (!code.success) return c.text("Room not found", 404);
   if (c.req.header("Upgrade") !== "websocket")
     return c.text("Expected a WebSocket", 426);
+  if (!originAllowed(c.req.url, c.req.header("Origin") ?? null))
+    return c.text("Origin not allowed", 403);
   const stub = rooms(c.env).get(rooms(c.env).idFromName(code.data));
   return stub.fetch(c.req.raw);
 });
