@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0f1226"/>
+  <rect width="1200" height="28" fill="#ff5a36"/>
+  <text x="80" y="250" font-family="system-ui, sans-serif" font-size="150" font-weight="900" font-style="italic" fill="#f4f1ff">Kart <tspan fill="#ff5a36">Party</tspan></text>
+  <text x="84" y="350" font-family="system-ui, sans-serif" font-size="44" fill="#a3a8cf">Drift, boost and throw things at your friends.</text>
+  <text x="84" y="430" font-family="system-ui, sans-serif" font-size="36" fill="#3ee0d0">Free in your browser · phones and laptops</text>
+  <g fill="#f4f1ff"><rect x="80" y="500" width="40" height="40"/><rect x="160" y="500" width="40" height="40"/><rect x="240" y="500" width="40" height="40"/><rect x="120" y="540" width="40" height="40"/><rect x="200" y="540" width="40" height="40"/><rect x="280" y="540" width="40" height="40"/></g>
+</svg>
