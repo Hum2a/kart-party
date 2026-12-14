@@ -72,6 +72,10 @@ const storedLabels: [prefix: string, label: string][] = [
   ["kart-party:paint", "Your kart paint"],
   ["kart-party:audio", "Sound choices"],
   ["kart-party:release-seen:", "What's-new marker"],
+  ["kart-party:device", "Leaderboard device ID"],
+  ["kart-party:muted-names", "Muted racers"],
+  ["kart-party:daily-done", "Daily challenge streak"],
+  ["kart-party:body", "Your kart body"],
 ];
 
 export type StoredItem = { label: string; bytes: number };

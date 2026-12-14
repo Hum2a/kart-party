@@ -510,7 +510,7 @@ function StoredDataSection() {
   return (
     <Section
       title="Data on this device"
-      intro="Records, unlocks and settings live only in this browser. Nothing is sent to a server."
+      intro="Records, unlocks and settings live in this browser. The Privacy page explains the little that a room or leaderboard keeps."
     >
       {health === "blocked" ? (
         <p role="alert" className="font-bold">
@@ -570,6 +570,9 @@ function StoredDataSection() {
       <p className="text-sm text-muted" aria-live="polite">
         {message}
       </p>
+      <LinkButton to="/privacy" variant="secondary" className="justify-self-start">
+        Read the privacy note
+      </LinkButton>
     </Section>
   );
 }

@@ -47,6 +47,9 @@ const WhatsNewPage = lazy(() => import("./releases/WhatsNewPage"));
 const HelpPage = lazy(() =>
   import("./home/HelpPage").then((m) => ({ default: m.HelpPage })),
 );
+const PrivacyPage = lazy(() =>
+  import("./home/PrivacyPage").then((m) => ({ default: m.PrivacyPage })),
+);
 const KartLab = import.meta.env.DEV ? lazy(() => import("./kart/KartLab")) : null;
 
 const loadingTips = [
@@ -84,6 +87,7 @@ function AppRoutes() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/whats-new" element={<WhatsNewPage />} />
           <Route path="/help" element={<HelpPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           {KartLab ? <Route path="/lab" element={<KartLab />} /> : null}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

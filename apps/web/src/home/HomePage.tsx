@@ -201,6 +201,10 @@ export function HomePage() {
           <Link className="underline" to="/whats-new">
             Version {appVersion} ({buildCommit})
           </Link>
+          .{" "}
+          <Link className="underline" to="/privacy">
+            Privacy
+          </Link>
           .
         </p>
       </footer>
