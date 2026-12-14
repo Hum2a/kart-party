@@ -1,0 +1,526 @@
+/* Phone/stage basics, controls, telemetry and drive options. */
+.kart-phone,
+.kart-stage {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.kart-hud-stack,
+.kart-action-rail {
+  display: contents;
+}
+.kart-eyebrow {
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  color: var(--accent);
+}
+.kart-contact-cue {
+  position: fixed;
+  inset: 0;
+  border: 0.3rem solid var(--accent);
+  opacity: 0;
+  z-index: 70;
+  pointer-events: none;
+}
+.kart-contact-settings {
+  min-width: 0;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.kart-contact-settings label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+}
+.kart-contact-settings input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+.kart-phone-hud {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) 1.3fr;
+  gap: 1rem;
+  align-items: center;
+}
+.kart-phone-hud svg {
+  width: 100%;
+  max-height: 150px;
+}
+.kart-map-road {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 16;
+}
+.kart-map-line {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+.kart-map-driver {
+  fill: var(--accent);
+  stroke: var(--foreground);
+  stroke-width: 0.4;
+}
+.kart-controller {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 0.75rem;
+  align-items: center;
+  touch-action: none;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  min-height: 180px;
+}
+.kart-steering {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.kart-steering input {
+  width: 100%;
+  height: 64px;
+  accent-color: var(--accent);
+  touch-action: none;
+}
+.kart-steering input:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 4px;
+}
+.kart-pedals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  align-items: center;
+}
+.kart-pedal {
+  display: grid;
+  place-content: center;
+  gap: 0.2rem;
+  min-height: 64px;
+  padding: 0.6rem 0.3rem;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--foreground);
+  touch-action: none;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease,
+    opacity 0.16s ease;
+  font-size: 0.75rem;
+}
+.kart-pedal strong {
+  font-size: 1.5rem;
+}
+.kart-pedal-gas {
+  grid-column: 1/-1;
+  min-height: 94px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.kart-pedal[aria-pressed="true"] {
+  background: var(--highlight);
+  color: var(--highlight-foreground);
+  transform: scale(0.96);
+}
+.kart-pedal:disabled {
+  opacity: 0.45;
+}
+.kart-pedal:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 3px;
+}
+.kart-help {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.kart-result {
+  font-size: 2rem;
+  font-weight: 800;
+}
+.kart-race-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+}
+.kart-race-heading h2 {
+  font-size: clamp(1.5rem, 3vw, 3rem);
+  font-weight: 900;
+}
+.kart-time {
+  font-size: clamp(2rem, 5vw, 4.5rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: right;
+}
+.kart-time small {
+  display: block;
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  margin-top: 0.5rem;
+}
+.kart-stage-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
+  gap: 1.5rem;
+}
+.kart-viewport {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1.3;
+  max-height: 62vh;
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  background: var(--surface);
+}
+.kart-viewport canvas,
+.kart-canvas-mount canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.kart-paused {
+  position: absolute;
+  inset: 40% 0;
+  text-align: center;
+  font-size: 3rem;
+  font-weight: 900;
+  background: var(--background);
+}
+.kart-leaderboard h3 {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+.kart-leaderboard ol {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0;
+}
+.kart-leaderboard li {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  gap: 0.3rem 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.kart-leaderboard li > span:last-child {
+  grid-column: 2;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.kart-leaderboard p {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+@media (max-width: 700px) {
+  .kart-stage-layout {
+    grid-template-columns: 1fr;
+  }
+  .kart-viewport {
+    max-height: none;
+  }
+  .kart-leaderboard {
+    max-height: 200px;
+    overflow: auto;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .kart-phone {
+    grid-template-columns: 1fr 1.5fr;
+  }
+  .kart-phone > h1,
+  .kart-phone > p {
+    grid-column: 1;
+  }
+  .kart-controller-shell {
+    grid-column: 2;
+    grid-row: 1/6;
+  }
+  .kart-phone-hud svg {
+    max-height: 70px;
+  }
+  .kart-help {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kart-pedal {
+    transition:
+      opacity 0.1s ease,
+      background 0.1s ease,
+      color 0.1s ease;
+  }
+  .kart-pedal[aria-pressed="true"] {
+    transform: none;
+  }
+}
+
+body:has(.kart-phone) {
+  overscroll-behavior: none;
+}
+.kart-controller {
+  -webkit-touch-callout: none;
+}
+
+.kart-map-gate {
+  fill: var(--background);
+  stroke: var(--foreground);
+  stroke-width: 0.7;
+  transition: fill 0.18s ease;
+}
+.kart-map-gate-passed {
+  fill: var(--highlight);
+}
+.kart-telemetry {
+  display: grid;
+  gap: 0.45rem;
+}
+.kart-driving-state {
+  font-size: 0.95rem;
+  font-weight: 800;
+  min-height: 1.5em;
+}
+.kart-drift-meter {
+  height: 0.65rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.kart-drift-meter > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--highlight);
+}
+.kart-telemetry-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.kart-finish-card {
+  padding: 1.2rem;
+  display: grid;
+  gap: 0.6rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.kart-finish-card > strong {
+  font-size: 1.5rem;
+}
+.kart-control-options,
+.kart-drive-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+.kart-drive-choices button {
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: 0.7rem;
+  background: var(--surface);
+  color: var(--foreground);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+.kart-drive-choices button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.kart-drive-choices button:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 2px;
+}
+.kart-input-settings {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--foreground);
+  margin-block: 0.6rem;
+  max-width: 32rem;
+}
+.kart-input-settings input[type="range"],
+.kart-input-settings button {
+  min-height: 44px;
+}
+.kart-input-settings input[type="range"] {
+  width: 100%;
+}
+.kart-input-settings button,
+.kart-mouse-steering {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 0.6rem;
+  transition:
+    background 0.16s ease,
+    opacity 0.16s ease;
+}
+.kart-mouse-steering {
+  min-height: 70px;
+  background: var(--surface);
+  touch-action: none;
+  user-select: none;
+  margin-block: 0.5rem;
+}
+.kart-mouse-steering[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.kart-mouse-steering:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 2px;
+}
+.kart-gamepad-status {
+  font-size: 0.75rem;
+  margin-block: 0.25rem;
+}
+.kart-control-options button {
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: 0.7rem;
+  background: var(--surface);
+  color: var(--foreground);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+.kart-control-options button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.kart-control-options button:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 2px;
+}
+.kart-controller[data-swapped="true"] {
+  grid-template-columns: 1.4fr 1fr;
+}
+.kart-controller[data-swapped="true"] .kart-steering {
+  grid-column: 2;
+  grid-row: 1;
+}
+.kart-controller[data-swapped="true"] .kart-pedals {
+  grid-column: 1;
+  grid-row: 1;
+}
+.kart-thumb-pad {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 160px;
+  min-height: 100px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  touch-action: none;
+}
+.kart-thumb-pad:focus-within {
+  outline: 3px solid var(--highlight);
+  outline-offset: 4px;
+}
+.kart-thumb-pad[data-disabled="true"] {
+  opacity: 0.45;
+}
+.kart-thumb-track {
+  position: absolute;
+  inset: 40% 10%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.kart-thumb-track > span {
+  width: 1px;
+  height: 1.7rem;
+  background: var(--line);
+}
+.kart-thumb-knob {
+  position: absolute;
+  left: calc(50% + var(--steer) * 36%);
+  top: 50%;
+  width: 38%;
+  aspect-ratio: 1;
+  border: 2px solid var(--foreground);
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+/* Up holds the throttle, down brakes: the knob rides with the thumb. */
+.kart-thumb-pad[data-pedals="true"] .kart-thumb-knob {
+  top: calc(50% + var(--pedal, 0) * 24%);
+}
+.kart-thumb-pad[data-pedal="gas"] .kart-thumb-knob {
+  background: var(--highlight);
+}
+.kart-thumb-pad[data-pedal="brake"] .kart-thumb-knob {
+  background: var(--surface);
+  border-color: var(--highlight);
+}
+.kart-thumb-pedals {
+  position: absolute;
+  inset: 4% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.kart-pedals[data-pad="true"] {
+  grid-template-columns: 1fr;
+}
+.kart-pedals[data-pad="true"] .kart-pedal-drift {
+  min-height: 94px;
+}
+.kart-thumb-pad input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .kart-phone .kart-telemetry {
+    grid-column: 1;
+  }
+  .kart-controller-shell {
+    align-self: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kart-thumb-knob {
+    transition-duration: 0.1s;
+  }
+}
+
