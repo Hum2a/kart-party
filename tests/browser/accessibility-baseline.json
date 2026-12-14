@@ -1,0 +1,28 @@
+{
+  "/school": [
+    {
+      "rule": "aria-prohibited-attr",
+      "target": "[\"g[aria-label=\\\"Visible projectiles\\\"]\"]"
+    },
+    {
+      "rule": "aria-prohibited-attr",
+      "target": "[\"path[aria-label=\\\"Your heading\\\"]\"]"
+    },
+    {
+      "rule": "label-content-name-mismatch",
+      "target": "[\".kart-pedal-brake\"]"
+    },
+    {
+      "rule": "label-content-name-mismatch",
+      "target": "[\".kart-pedal-drift\"]"
+    },
+    {
+      "rule": "label-content-name-mismatch",
+      "target": "[\".kart-pedal-gas\"]"
+    },
+    {
+      "rule": "label-content-name-mismatch",
+      "target": "[\".kart-view-toggle\"]"
+    }
+  ]
+}

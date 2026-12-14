@@ -31,6 +31,7 @@
     "predeploy": "npm run check:release"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.1",
     "prettier": "3.9.8"
   },
