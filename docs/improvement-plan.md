@@ -1,6 +1,6 @@
 # Kart Party audit and improvement plan
 
-Audit baseline: `5e489f5`, 28 November 2026. The goal is a reliable browser party game that friends can join and race on their own devices, with enough solo depth to keep playing between sessions.
+Audit baseline: `5e489f5`, 28 November 2026. Status refreshed 14 December 2026; the numbered findings are kept as the dated audit record, with shipped items marked **Done** in their headings. The goal is a reliable browser party game that friends can join and race on their own devices, with enough solo depth to keep playing between sessions.
 
 The first milestone should make an online result trustworthy and recoverable. Next, make joining, restarting and running a cup predictable. Improve driving, accessibility and performance before adding modes that depend on those foundations.
 
@@ -8,31 +8,31 @@ The first milestone should make an online result trustworthy and recoverable. Ne
 
 ## Implementation status
 
-The numbered findings below describe the audit baseline. The working implementation now records new race results on the room clock, recovers saved room state and seats, validates protocol messages, and repairs missing alarms on restore. It also adds invite recovery, public-list renewals, setup-aware readiness, fixed cup rules, explicit retirement and clearer results. Practice has a dedicated Time Trial, separate records, a beginner entry, a garage and resumable cups. The release checks cover the built client and local Worker, including offline launch and service-worker activation.
+The numbered findings below describe the audit baseline. The working implementation now records every race result on the room clock: the legacy device-timed (`device-v1`) pose-adoption and client finish-report path has been removed, a stored device-timed race returns its room to the lobby, and old clients sending a pose or finish report are refused and must reload. It also recovers saved room state and seats, validates and versions protocol messages, and repairs missing alarms on restore. Invite recovery, public-list renewals, setup-aware readiness, fixed cup rules, explicit retirement, moderation tools and clearer results have shipped. Practice has a dedicated Time Trial, separate records, a beginner entry, a garage and resumable cups. Playlist, daily challenge, replays, TV view, global time-trial leaderboards with replay validation, two further tracks (eight in total), kart bodies, bumping, weather and mirror variants have also shipped. The release checks cover the built client and local Worker, including offline launch and service-worker activation.
 
-Keep the device and playtest matrix open for physical iOS and Android, eight-player load, network jitter at the finish, driving and item balance, and full-course accessibility. The later prototypes and rankings depend on those findings and on replay validation.
+Headings marked **Done** mean the implementation has shipped; it does not close the device and playtest matrix. Keep that matrix open for physical iOS and Android, eight-player load, network jitter at the finish, driving and item balance, and full-course accessibility. Items still marked **Verify** need that real-device or playtest evidence even where supporting code has landed.
 
 ## P0 Race results and online reliability
 
-### 01. Give the room final authority over crossings and times — Confirmed
+### 01. Give the room final authority over crossings and times — Done
 
-Every new `RaceSession` uses device timing. The finish reducer checks the report shape, driver status, lap count and race cap. It does not require the room's kart to have crossed the last gate, compare the reported time with the room clock, or verify each split against observed crossings. The room also adopts plausible device poses. This means the result and some shared interactions depend on client observations. Drive the room's official simulation from sequenced intents and capture lap gates, finish and shared contact there. Keep immediate local prediction for feel, then reconcile with acknowledgements. Migrate practice to the same scoring path and provide a transition for already-running rooms.
+At the audit baseline, every new `RaceSession` used device timing. The finish reducer checks the report shape, driver status, lap count and race cap. It does not require the room's kart to have crossed the last gate, compare the reported time with the room clock, or verify each split against observed crossings. The room also adopted plausible device poses. That meant the result and some shared interactions depended on client observations. Drive the room's official simulation from sequenced intents and capture lap gates, finish and shared contact there. Keep immediate local prediction for feel, then reconcile with acknowledgements. Migrate practice to the same scoring path and provide a transition for already-running rooms.
 
 **Accept when** recorded legitimate input finishes consistently under jitter, and stale or inconsistent reports cannot change places, points or wins. All clients agree on gates and results after reconnect. [Session creation and finish](../packages/game/src/session.ts#L98) · [Finish reducer](../packages/game/src/kart/kart.ts#L835) · [Pose adoption](../packages/game/src/kart/kart.ts#L425)
 
-### 02. Confirm or recover a finish across disconnection — Confirmed
+### 02. Confirm or recover a finish across disconnection — Done
 
 The race screen marks a report sent before awaiting acknowledgement and has no retry path. It also locally stops driving when it detects the crossing. Losing the request or reply can strand the racer on a finish screen while the room still counts them as racing. Until authoritative crossings ship, retain the pending report by race and seat and resend after a successful rejoin with a bounded retry policy. Give settlement an idempotency rule so a lost response can be recovered from the durable result. With authoritative crossings, replace report retries with explicit reconciliation of the driver's final status.
 
 **Accept when** disconnecting before send, after send, or after persistence still yields one result and one win increment, and the racer sees pending, confirmed or a specific final outcome. [One-shot report](../apps/web/src/kart/RaceScreen.tsx#L100) · [Acknowledgement handling](../apps/web/src/race/RaceView.tsx#L73) · [Room settlement](../apps/worker/src/room.ts#L714)
 
-### 03. Handle expired invites and failed handshakes — Confirmed
+### 03. Handle expired invites and failed handshakes — Done
 
 The Worker rejects a socket upgrade for a missing room with HTTP 404. The invite page relies on WebSocket close codes for terminal states. In local Chromium, opening a direct invite for a missing room left the screen on “Reconnecting to the room…” with no visible exit. Separately, manual join maps every failed lookup to “No room has that code”, including offline and server errors. Introduce a typed room lookup and a handshake deadline. Stop retrying for a confirmed expired room or terminal refusal. Offer retry and return to play for transient failures.
 
 **Accept when** direct invites and manual joins handle invalid, expired, full, locked, offline and temporarily unavailable rooms with clear copy and a visible exit. [Worker upgrade](../apps/worker/src/room.ts#L182) · [Socket reconnect](../apps/web/src/live/room-socket.ts#L132) · [Manual lookup](../apps/web/src/api/rooms.ts#L25)
 
-### 04. Define the finish deadline around the party — Confirmed
+### 04. Define the finish deadline around the party — Done
 
 The first human finish starts a fixed 30-second grace period keyed to that driver's reported time. CPU finishes do not open that window. A long course, mixed skill levels or a power-up setback can result in otherwise active players receiving a DNF, and the “Waiting for everyone” copy gives no deadline. Anchor a finish window to the room-observed event. Expose the remaining time and distinguish timeout, disconnect, voluntary retirement and removal. Test adaptive or host-selectable grace in casual rooms before choosing the default.
 
@@ -50,13 +50,13 @@ The room permits multiple sockets for the same identity, and identity recovery d
 
 **Accept when** a resumed driver gets the correct kart and stale connections cannot steer it. Cover several rapid reconnects, refresh, a suspended phone and reopening an invite on a second device. [Identity storage](../apps/web/src/live/identity.ts) · [Room disconnect and hello](../apps/worker/src/room.ts#L365) · [Input pacing](../packages/game/src/session.ts#L134)
 
-### 07. Verify durable transitions under faults — Verify
+### 07. Verify durable transitions under faults — Done
 
 Room metadata, players and race snapshots are written through separate methods and the alarm is scheduled separately. There is a restore test, but the release gate should cover failure and eviction around race creation, settlement, a new round and lobby return. Document the durability guarantees, persist each logical transition together where needed, and derive or repair a missing alarm from the saved phase. Keep the single Durable Object alarm.
 
 **Accept when** restarting at each transition boundary resumes the same phase and race or produces a single consistent result. Wins and cup rounds are counted once; restored revisions supersede pre-restart snapshots. [Storage and restore](../apps/worker/src/room.ts#L115) · [Race start](../apps/worker/src/room.ts#L576) · [Current restore coverage](../apps/worker/test/room.spec.ts#L331)
 
-### 08. Version the browser and room protocol — Confirmed
+### 08. Version the browser and room protocol — Done
 
 The browser parses JSON and casts it to `ServerMessage`, although a server-message schema exists. Cached builds and room deploys can coexist. Validate inbound envelopes, scope incoming frames to the active race and connection, and negotiate a small protocol version at hello. Profile validation of high-frequency payloads and retain compatibility with the previous deploy for the agreed window.
 
@@ -64,49 +64,49 @@ The browser parses JSON and casts it to `ServerMessage`, although a server-messa
 
 ## P1 The party flow
 
-### 09. Keep open rooms visible — Confirmed
+### 09. Keep open rooms visible — Done
 
 Quick Play listings expire after 20 minutes. The room suppresses unchanged summaries, so a connected, listed lobby can disappear simply by waiting. Renew a listing at a bounded interval using the room's existing scheduling model, preserve freshness separately from sort order, and report the course actually being raced during a cup.
 
 **Accept when** a connected, unchanged lobby stays discoverable beyond two expiry windows, and locked, full or empty rooms disappear promptly. [Room listing](../apps/worker/src/room.ts#L753) · [Directory expiry](../apps/worker/src/directory.ts) · [TTL](../packages/game/src/protocol.ts#L98)
 
-### 10. Align available seats with rejoin and spectator rules — Confirmed
+### 10. Align available seats with rejoin and spectator rules — Done
 
 The public count uses connected racers, while listing eligibility depends on total stored players. An eight-seat lobby with one disconnected player can accept a replacement by code but stays off Quick Play. Outside the lobby, the disconnected seat still counts against capacity and new spectators share that cap. Model connected racers, reserved seats and spectator capacity explicitly.
 
 **Accept when** direct invites, room descriptions and Quick Play agree on whether the next person can race or watch. Verify roster cases at 7/8 and 8/8 in every phase. [Join capacity](../apps/worker/src/room.ts#L427) · [Listing eligibility](../apps/worker/src/room.ts#L757)
 
-### 11. Make ready mean ready for the selected race — Confirmed
+### 11. Make ready mean ready for the selected race — Done
 
 Host settings changes can preserve ready flags. The room starts a three-second countdown without checking whether each browser has loaded the circuit. Separate agreeing to the setup from loading the race view. Reset ready status on material rules changes, preload the selected track, and add a bounded loading check with a map fallback. Expose the specific players and blockers to the host.
 
 **Accept when** changing track or class updates readiness, cold clients get a fair start or clear spectator state, and one failed renderer cannot strand the room. [Room settings and readiness](../apps/worker/src/room.ts#L478) · [Race start](../apps/worker/src/room.ts#L576)
 
-### 12. Make disconnects and moderation understandable — Verify
+### 12. Make disconnects and moderation understandable — Done
 
 Decide whether host transfer is immediate or follows a short reconnect window. Make leaving during a race an explicit retirement action. Document the boundary between “remove” and “block from this room” because the current kick allows a fresh join while the room is unlocked. Before promoting public rooms widely, add a local emote mute, appropriate create/join limits, and browser-origin and connection-lifecycle review. Keep invite sharing and moderation simple for friends.
 
 **Accept when** hosts and racers see who has control, who can rejoin, and what removal does. Include a host refresh during countdown, departure during results and a repeat-join moderation case. [Host succession](../apps/worker/src/room.ts#L374) · [Kick semantics](../apps/worker/src/room.ts#L521) · [Room creation](../apps/worker/src/index.ts#L22)
 
-### 13. Give Grand Prix a stable ruleset and participant policy — Confirmed
+### 13. Give Grand Prix a stable ruleset and participant policy — Done
 
 The host can change laps, CPU count, difficulty, class and items between rounds without restarting the cup. New seats may enter subsequent rounds while the cumulative table keeps departed racers. Decide whether cups are fixed-field competitions or flexible parties and make the difference clear. Freeze competitive rules once round one starts. Allow casual late joiners as guests or scoring entrants under an explicit policy. Check the standings schema against the largest cumulative roster allowed by that policy.
 
 **Accept when** every round uses the agreed rules, promotions from spectator are visible, and changing rules cannot silently alter a cup already in progress. [Settings mutation](../apps/worker/src/room.ts#L478) · [Cup aggregation](../packages/game/src/grand-prix.ts#L74) · [Table schema](../packages/game/src/protocol.ts#L149)
 
-### 14. Make cup podiums agree with the standings — Confirmed
+### 14. Make cup podiums agree with the standings — Done
 
 Countback allows shared places. The 3D podium assigns first, second and third by array index, so tied drivers can be shown in distinct places. Zero-point racers who never finished can also appear on the podium. Pass actual places and finish eligibility through the projection. Choose a display for shared places and an explicit result if nobody qualifies.
 
 **Accept when** the podium, accessible label, table and unlock policy agree for shared first, shared third and all-DNF cups. [Cup ranking](../packages/game/src/grand-prix.ts#L110) · [Podium projection](../apps/web/src/kart/podium.ts#L20)
 
-### 15. Make rematches and results useful — Verify
+### 15. Make rematches and results useful — Done
 
 Show the current round, next track, lap splits, points earned this round and why someone did not finish. Keep a visible path to rematch, change the setup, share the invite and leave. After finishing, let players choose follow leader, follow a friend or overview. Keep a local practice setup on returning from results so tuning one setting does not require rebuilding the entire selection.
 
 **Accept when** a new group can join, run two rounds, interpret the standings, change track and rejoin the lobby with no verbal instructions from the host. [Online results and lobby](../apps/web/src/online/RoomPage.tsx#L310) · [Practice setup lifecycle](../apps/web/src/practice/PracticePage.tsx#L51)
 
-### 16. Make Quick Play work with a small community — Planned
+### 16. Make Quick Play work with a small community — Done
 
 Quick Play is a listing with periodic refresh. Add a clear empty state, race/waiting filters and a one-step path to create a listed room. Show open seats and whether joining means waiting. Defer automatic matchmaking until enough parties use discovery to validate its wait times and rules.
 
@@ -114,31 +114,31 @@ Quick Play is a listing with periodic refresh. Add a clear empty state, race/wai
 
 ## P1 Solo racing and first play
 
-### 17. Make Time Trial an explicit mode — Confirmed
+### 17. Make Time Trial an explicit mode — Done
 
 Practice exposes Single race and Grand Prix as modes, with Time Trial hidden in the zero-CPU setting. Local recording treats any zero-CPU setup with recording enabled as a time trial, including cup races. Items are still selectable. Give Time Trial its own entry and rules, disable random items for standard timed runs and let solo races and cups use their own setup.
 
 **Accept when** selecting Time Trial reliably starts a clean timed run, choosing zero CPU in a cup has a predictable effect, and players can see the mode and rules before GO. [Practice selector](../apps/web/src/practice/PracticePage.tsx#L175) · [Time-trial detection](../apps/web/src/practice/local-race.ts#L83)
 
-### 18. Separate records by comparable rules — Confirmed
+### 18. Separate records by comparable rules — Done
 
 The same record key covers CPU races, Time Trial and assisted item modes for a track, lap count and class. A fast item-assisted time can block a clean ghost from ever being saved until the combined best is beaten. Split standard Time Trial from casual results, identify the rules version and retain historical browser records in a clearly labelled category. Decide explicitly whether fastest single laps should be comparable across race lengths.
 
 **Accept when** a CPU or item-assisted run never prevents a legitimate first Time Trial ghost, and the old best remains readable after migration. [Record key](../apps/web/src/practice/records.ts#L23) · [Recording and ghost eligibility](../apps/web/src/practice/local-race.ts#L111)
 
-### 19. Make ghost saves truthful and useful — Confirmed
+### 19. Make ghost saves truthful and useful — Done
 
 The storage helper swallows failed writes, while the caller announces “ghost saved” once the function returns. The current replay is sampled position and heading data from the session, with no inputs for deterministic verification. Return a save outcome, keep the simple playback ghost for local use, and version new replays. Add ghost on/off, restart and split controls. Distinguish a previous best, a best lap and a live gap.
 
 **Accept when** quota failures leave a visible accurate state, valid older ghosts still work, and final splits agree with results. Keep verification replay data a prerequisite for online rankings. [Record storage](../apps/web/src/practice/records.ts#L56) · [Ghost saving](../apps/web/src/practice/local-race.ts#L120) · [Ghost format](../packages/game/src/ghost.ts)
 
-### 20. Pause the whole local clock and preserve the run — Verify
+### 20. Pause the whole local clock and preserve the run — Done
 
 Pause adjusts the GO timestamp on resume, while a separate timeout can switch the phase to racing during a paused countdown. Validate pause before GO, immediately after GO, before a gate and while hidden. Make countdown, sim, renderer, audio, inputs and transient HUD timers follow one paused clock. Add a deliberate restart action from a focused pause menu.
 
 **Accept when** waiting 30 seconds in pause consumes zero race time, pre-GO pause resumes at the same countdown position, and an item or recovery action cannot advance a paused run. [Practice timer and pause](../apps/web/src/practice/local-race.ts#L149)
 
-### 21. Separate beginner onboarding from full setup — Planned
+### 21. Separate beginner onboarding from full setup — Done
 
 The first solo start asks players to pass name, drivers, paints, course and several rule settings. Offer one obvious beginner start with a short course, forgiving class and a small grid. Keep full setup available, remember the last choices per mode and surface driving school after the first repeated recovery or DNF as an optional route.
 
@@ -194,7 +194,7 @@ For all seven items, compare icon, name, sound and effect in the pickup, held, f
 
 **Accept when** a player can identify what they hold, what hit them and what the shield blocked without relying on colour or sound alone. [Item controls](../apps/web/src/kart/PowerUpControl.tsx) · [Race feedback](../apps/web/src/kart/useRaceFeedback.ts)
 
-### 30. Add kart-to-kart contact after authority is fixed — Planned
+### 30. Add kart-to-kart contact after authority is fixed — Done
 
 The roadmap lists weighted kart contact. Prototype low-energy nudges, reliable separation when karts overlap, and clear effects before adding large impulses or gameplay-dependent weight classes. Decide whether ghosted grid starts or temporary ghosting after recovery improve dense starts. Make the shared rulebook the source for every contact.
 
@@ -232,7 +232,7 @@ Measure first-tap audio unlock, countdown cue timing, background/resume, engine 
 
 **Accept when** audio never plays before a deliberate interaction, survives ordinary backgrounding, and countdown and impact cues remain distinguishable and optional. [Audio lifecycle](../apps/web/src/audio/mixer.ts) · [Race audio](../apps/web/src/kart/race-audio.ts)
 
-### 36. Put players back in control of their next action — Planned
+### 36. Put players back in control of their next action — Done
 
 Standardise what happens after a finish, DNF or disconnect. Give the local racer a clear state and a next action, offer splits and useful context in an expandable recap, and promote rematch or change race at the point of decision. Keep podiums short and skippable, with standings immediately available. Use original track and driver art throughout.
 
@@ -240,7 +240,7 @@ Standardise what happens after a finish, DNF or disconnect. Give the local racer
 
 ## P1 Performance, offline support and release checks
 
-### 37. Measure first-load and first-race costs separately — Confirmed
+### 37. Measure first-load and first-race costs separately — Done
 
 The audited production build emits a 407.64 kB entry chunk (131.29 kB gzip) and a 742.37 kB driver rig chunk (189.02 kB gzip). These are build sizes. Measure actual transfers and parse/compile time before setting targets. Audit how the home page imports track previews and the shared game exports, and move preview-only data into small modules where measurements justify it. Preserve lazy loading for Three.js and preload the selected scene once a player commits to a race.
 
@@ -258,13 +258,13 @@ The service worker precaches all build assets, activates immediately and deletes
 
 **Accept when** an old tab can complete a race during an update, installs can launch offline through home, practice and school, and room requests bypass offline caching. [Service worker generator](../apps/web/build/offline-worker.ts)
 
-### 40. Add real-browser end-to-end regression coverage — Planned
+### 40. Add real-browser end-to-end regression coverage — Done
 
 The suite already covers reducer rules, isolatable UI and Durable Object integration. Add a small browser suite for home → beginner race → finish → rematch, invite → ready → race → refresh → results, and offline practice. Test invalid invites, a disconnected finish, a late spectator becoming a driver and a cup with two rounds. Add desktop and mobile Chromium profiles and cover physical Safari and Android in the manual matrix.
 
 **Accept when** tests drive the normal browser entry points against the local Worker, run repeatably with deterministic fixtures and capture diagnostics on failure. [Worker integration tests](../apps/worker/test/room.spec.ts) · [Web test configuration](../apps/web/vitest.config.ts)
 
-### 41. Add CI and a reproducible release checklist — Confirmed
+### 41. Add CI and a reproducible release checklist — Done
 
 The repository has issue and pull request templates and a release script. There is no checked-in GitHub Actions workflow at the audited revision. Add CI using the npm lockfile, a documented Node version and the workspace typecheck, test and build commands. Add a production-shaped smoke test alongside asset size, service-worker upgrade and protocol compatibility checks. Keep deployment an explicit owner action.
 
@@ -276,7 +276,7 @@ Measure tick duration, delay between scheduled and actual ticks, socket bytes pe
 
 **Accept when** a full room stays within its tick budget under expected network conditions, and a reported DNF or failed rejoin can be explained from bounded logs. [Room alarm and projections](../apps/worker/src/room.ts#L670) · [Worker configuration](../apps/worker/wrangler.jsonc)
 
-### 43. Correct public descriptions and review stale roadmap entries — Confirmed
+### 43. Correct public descriptions and review stale roadmap entries — Done
 
 The homepage says “Three tracks” and renders six course cards. The README intro also says three, then describes six below. The roadmap marks several Phase 1 features as awaiting activation while describing that phase as done. It describes ghosts as input logs while the implementation stores sampled poses. Update those descriptions and derive counts from the catalogue wherever possible.
 
@@ -284,13 +284,13 @@ The homepage says “Three tracks” and renders six course cards. The README in
 
 ## P2 Progression, content and tooling
 
-### 44. Add personal stats and a visible garage — Planned
+### 44. Add personal stats and a visible garage — Done
 
 Store races finished, best clean times, cups won, drift milestones and item achievements on the device. Expose unlock requirements and progress in one garage screen. Base rewards on meaningful driving outcomes, and decide whether solo cups or DNF-heavy cups should qualify. Keep cosmetics independent of performance until handling needs justify another system.
 
 **Accept when** progress explains itself, persistence is schema-versioned and old unlocks survive an update. [Unlock rules](../packages/game/src/kart/kart-unlocks.ts) · [Unlock UI](../apps/web/src/unlocks/UnlockViews.tsx)
 
-### 45. Persist and resume local cups — Planned
+### 45. Persist and resume local cups — Done
 
 Allow solo players to stop between Grand Prix rounds and resume their current cup. Save held settings, the next round and finished results. Save at round boundaries first, with a clear continue or abandon choice and a versioned record. Distinguish this from a mid-race restore.
 
@@ -302,25 +302,25 @@ The roadmap lists debug overlays and a VFX bench, and the source contains rehear
 
 **Accept when** designers can inspect any course without driving a whole lap and can reproduce a visual or handling issue with a named seed and setup. [Development roadmap](roadmap.md#phase-7-depth-and-tooling) · [VFX rehearsal](../apps/web/src/kart/vfx-rehearsal.ts)
 
-### 47. Prototype a quick party playlist before adding a new mode — Planned
+### 47. Prototype a quick party playlist before adding a new mode — Done
 
 Use existing tracks and rules to build a short, host-led series with a vote or rotating track choice, quick rematches and clearly visible points. Test a one-lap playlist with casual groups. Consider elimination, teams or a separate arena mode only after measuring whether the ordinary race loop keeps groups together.
 
 **Accept when** a typical group can play three short rounds in one session using the existing `RaceSession` entry point and understands who won the series.
 
-### 48. Add new content where six courses leave gaps — Planned
+### 48. Add new content where six courses leave gaps — Done
 
 After tuning the current set, use completion and choice data to decide what to build. The catalogue has two easy, one medium and three hard courses, so prototype a medium technical circuit or a short alternative to Party Ring. Give each original course a visual landmark and mechanic that can be learnt quickly. Validate its geometry, minimap, AI, ghosts and mode compatibility before release. Consider reverse courses only once reverse geometry, gates and hazard timing work as deliberate variants.
 
 **Accept when** a proposed course fills a documented gap and passes the same CPU, input and performance checks as the existing six. [Current tracks](../README.md#tracks)
 
-### 49. Introduce global Time Trial rankings after replay validation — Planned
+### 49. Introduce global Time Trial rankings after replay validation — Done
 
 Version course rules and capture sequenced inputs so the shared simulation can reproduce lap gates and times within a defined tolerance. Partition leaderboard entries by course, class and rules version. Define retention, reporting, submission limits and the minimum public identity needed. Existing pose-only ghosts can remain local playback records.
 
 **Accept when** legitimate submissions replay reproducibly, inconsistent or obsolete submissions are rejected, and a physics update does not silently compare incompatible records. [Current ghost storage](../packages/game/src/ghost.ts) · [Roadmap](roadmap.md#phase-7-depth-and-tooling)
 
-### 50. Decide what local multiplayer means for this game — Planned
+### 50. Decide what local multiplayer means for this game — Done
 
 The current party model is a room with one racer per device. Validate demand for couch split-screen, a shared spectator display or both. Prototype the shared display first if hosts primarily want a TV view. Split-screen requires multi-controller routing, per-camera UI and a GPU budget on the same machine. Use a single session for every view.
 
@@ -346,6 +346,6 @@ The current party model is a room with one racer per device. Validate demand for
 ### Baseline verification
 
 - `npm run typecheck` passed across all workspaces.
-- `npm test` passed all 475 tests across 68 files. The browser UI tests in this count use the test environment configured in the repository.
+- At the audit baseline, `npm test` passed all 475 tests across 68 files. Refreshed 14 December 2026: 541 tests across 82 files (web 302, worker 31, game 208). The browser UI tests in these counts use the test environment configured in the repository.
 - `npm run build` passed for the client and Worker.
 - Local Chromium confirmed six homepage course cards below the “Three tracks” heading, Time Trial inside the CPU setting, and a missing invite stuck on “Reconnecting to the room…”. A desktop host and an emulated 390 px phone guest reached a running race with a working 3D canvas. The guest recovered its seat after reload, but on one run the 3D view was still preparing when sampled 8.5 seconds after navigation committed, with the map fallback offered. Treat this as a local development smoke result. Physical-device compatibility, complete course playthroughs, online finish under network loss and production-scale load remain in the matrix above.
