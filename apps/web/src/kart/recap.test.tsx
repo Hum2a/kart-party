@@ -45,12 +45,7 @@ it("does not label an older early ending as a timeout or invent a missing finish
   expect(screen.getByText("Time unavailable")).toBeTruthy();
 });
 
-it("labels device timing on accepted results", () => {
-  render(
-    <KartRecapPanel
-      recap={kartRaceRecap(kartRecapRehearsal("host-ended"))}
-      timingMode="device-v1"
-    />,
-  );
-  expect(screen.getByText(/Device-recorded finish times/)).toBeTruthy();
+it("labels room timing on accepted results", () => {
+  render(<KartRecapPanel recap={kartRaceRecap(kartRecapRehearsal("host-ended"))} />);
+  expect(screen.getByText(/Room-recorded finish times/)).toBeTruthy();
 });

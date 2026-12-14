@@ -17,7 +17,6 @@ import {
   type KartTrackId,
   type KartLaps,
 } from "./kart/kart-race-schema.ts";
-import { kartFinishSchema } from "./kart/kart-rollback-schema.ts";
 import { isKartCpuId, type KartCpuLevel } from "./kart/kart-cpu.ts";
 import type { KartSpeedClass } from "./kart/kart-driving.ts";
 import type { KartBody, KartWeather } from "./kart/kart-bodies.ts";
@@ -88,6 +87,22 @@ export class RaceSession {
    * seed whose revision it has already seen.
    */
   static restore(race: KartRace): RaceSession {
+    // Races saved by older builds could be device-timed (`timingMode:
+    // "device-v1"`, with per-driver pose reports). That path is gone: strip
+    // the legacy fields so a restored race is always room-authoritative.
+    // The room fences such races back to the lobby instead of resuming them.
+    const legacy = race as KartRace & { timingMode?: string };
+    if (legacy.timingMode !== undefined || race.drivers.some((d) => "reported" in d)) {
+      race = {
+        ...race,
+        drivers: race.drivers.map((driver) => {
+          const copy = { ...driver } as typeof driver & { reported?: unknown };
+          delete copy.reported;
+          return copy;
+        }),
+      };
+      delete (race as { timingMode?: string }).timingMode;
+    }
     if (!race.ended)
       race = {
         ...race,
@@ -207,38 +222,6 @@ export class RaceSession {
     );
     const deadline = first + finishGraceMs;
     return deadline < (race.timeLimitMs ?? kartLimitMs) ? deadline : undefined;
-  }
-
-  /** Compatibility for device-timed races saved before shared timing. */
-  finish(playerId: string, raw: unknown): SessionResult {
-    const report = kartFinishSchema.safeParse(raw);
-    if (!report.success)
-      return { ok: false, message: "Invalid finish time or lap splits." };
-    if (report.data.raceId !== this.race.raceId)
-      return { ok: false, message: "That race has already ended." };
-    if (this.race.timingMode !== "device-v1")
-      return { ok: false, message: "The race clock records your finish at the line." };
-    const driver = this.race.drivers.find(
-      (candidate) => candidate.playerId === playerId,
-    );
-    if (
-      driver?.status === "FINISHED" &&
-      driver.lapTimeMs === report.data.elapsedMs &&
-      driver.lapTimes?.every((time, index) => time === report.data.lapsMs[index]) &&
-      driver.lapTimes.length === report.data.lapsMs.length
-    )
-      return { ok: true };
-    if (this.race.ended) return { ok: false, message: "That race has already ended." };
-    const next = reduceKart(this.race, {
-      type: "device-finish",
-      playerId,
-      ...report.data,
-    });
-    if (next === this.race)
-      return { ok: false, message: "That finish cannot be accepted in this race." };
-    this.commit(next);
-    this.queues.delete(playerId);
-    return { ok: true };
   }
 
   useItem(playerId: string, raceId: string, elapsedMs: number): SessionResult {

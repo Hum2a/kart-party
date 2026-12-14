@@ -5,7 +5,6 @@ import {
   kartLapsSchema,
   kartRaceSchema,
 } from "./kart/kart-race-schema.ts";
-import { kartFinishSchema } from "./kart/kart-rollback-schema.ts";
 import {
   driverStyleSchema,
   kartPaintSchema,
@@ -264,7 +263,6 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
       input: kartInputSchema,
     })
     .strict(),
-  z.object({ type: z.literal("finish"), requestId, report: kartFinishSchema }).strict(),
   z
     .object({ type: z.literal("item"), requestId, raceId: z.string().min(1).max(80) })
     .strict(),

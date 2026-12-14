@@ -1,11 +1,7 @@
 import {
   createDrivingBody,
-  advanceKartLap,
   raceTrack,
   classProfile,
-  type KartInput,
-  type KartFinish,
-  type KartRollback,
   indexWalls,
   kartTrackId,
   ringCourse,
@@ -21,13 +17,12 @@ import {
   type KartRaceView,
   type Wall,
   type KartHandling,
-  type KartPoseReport,
   surfaceSlowdown,
   type DrivingSlowdown,
 } from "@kart-party/game";
 
 /**
- * Legacy cosmetic prediction. Device-v1 races use the exact rollback path below.
+ * Cosmetic prediction for this phone's own kart.
  *
  * The room stays authoritative: it alone decides gates, finishes, items and
  * points. This only changes where the phone draws its own kart, so steering and
@@ -119,7 +114,7 @@ const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 export type SelfPrediction = ReturnType<typeof createSelfPrediction>;
 
-function createLegacyPrediction() {
+function createCosmeticPrediction() {
   let maxSpanMs = standardSpanMs;
   let correctionRate = standardCorrectionRate;
   let inputs: Sample[] = [];
@@ -304,242 +299,13 @@ function createLegacyPrediction() {
   };
 }
 
-/** This phone's race. The room copy is for everyone else to watch. */
-function createRollbackPrediction() {
-  type Sample = { at: number; input: DrivingInput; sequence?: number };
-  let race: KartRaceView | undefined;
-  let env: Environment | undefined;
-  let body: DrivingBody | undefined;
-  let lap: KartRollback["lap"] | undefined;
-  let revision = -1,
-    recovery = -1,
-    simulatedAt = 0;
-  let clock = { at: 0, elapsed: 0 },
-    active = false,
-    initialised = false;
-  let samples: Sample[] = [];
-  let control: DrivingInput = neutral;
-  let finished: KartFinish | undefined;
-  let error = { x: 0, z: 0, heading: 0 };
-  let lastDraw = 0;
-  const elapsed = (now: number) =>
-    clock.elapsed + (active ? Math.max(0, now - clock.at) : 0);
-  function reset() {
-    race = undefined;
-    body = undefined;
-    lap = undefined;
-    revision = -1;
-    recovery = -1;
-    samples = [];
-    finished = undefined;
-    initialised = false;
-    error = { x: 0, z: 0, heading: 0 };
-  }
-  function advance(to: number) {
-    if (!body || !env || !race || !lap || finished || !active) return;
-    to = Math.min(to, race.timeLimitMs);
-    // Tab suspension must never cause thousands of physics steps on resumption.
-    if (to - simulatedAt > historyMs) {
-      simulatedAt = to;
-      return;
-    }
-    while (simulatedAt + stepMs <= to && !finished) {
-      for (const sample of samples)
-        if (sample.at <= simulatedAt) control = sample.input;
-      const speed = Math.hypot(body.vx, body.vz);
-      body = stepDriving(
-        { ...body, courseMs: simulatedAt },
-        control,
-        stepMs,
-        env.profile,
-        env.walls(body.x, body.z, env.profile.radius + speed * 0.02),
-        race.powers?.effects.some(
-          (effect) =>
-            effect.playerId === race!.selfPlayerId &&
-            effect.slowedMs > 0 &&
-            simulatedAt < race!.elapsedMs + effect.slowedMs,
-        )
-          ? true
-          : env.ground(body.x, body.z),
-        true,
-        env.features,
-        env.handling,
-      );
-      simulatedAt += stepMs;
-      const route = raceTrack(race.trackId, race.mirror)?.route;
-      const projection = route?.progress(body.x, body.z);
-      const length = route?.lapLength ?? Math.PI * 2;
-      const next = advanceKartLap(lap, {
-        along: projection?.along ?? Math.atan2(body.z, body.x),
-        lapLength: length,
-        speed: Math.hypot(body.vx, body.vz),
-        stepMs,
-        ...(projection ? { routeDistance: projection.distance } : {}),
-      });
-      lap = {
-        ...lap,
-        angle: next.angle,
-        distance: next.distance,
-        checkpoint: next.checkpoint,
-      };
-      if (next.finished) {
-        const time = Math.max(1, Math.round(simulatedAt));
-        const splits: number[] = [...lap.splits, time];
-        if (lap.done + 1 >= (race.laps ?? 1))
-          finished = { raceId: race.raceId, elapsedMs: time, lapsMs: splits };
-        else
-          lap = {
-            ...lap,
-            done: lap.done + 1,
-            splits,
-            checkpoint: 0,
-            distance: next.distance - length,
-          };
-      }
-    }
-  }
-  return {
-    reset,
-    running(value: boolean, now: number) {
-      if (active === value) return;
-      if (initialised) {
-        advance(elapsed(now));
-        clock = { elapsed: elapsed(now), at: now };
-      }
-      active = value;
-    },
-    input(value: DrivingInput, now: number, sequence?: number) {
-      const at = initialised ? elapsed(now) : 0;
-      samples.push({ at, input: { ...value }, sequence });
-      // At most 300 controls, even if a noisy controller fires faster than the wire.
-      samples = samples.filter((s) => s.at >= at - historyMs).slice(-300);
-    },
-    server(next: KartRaceView, now: number, roundTripMs: number) {
-      if (race?.raceId !== next.raceId) reset();
-      if (!next.rollback || next.ended) {
-        body = undefined;
-        return;
-      }
-      if (next.rollback.revision <= revision) return;
-      const seed = next.rollback;
-      const recovered = recovery !== -1 && recovery !== seed.recovery;
-      // Course changes still apply. The room's pose does not steer this kart.
-      race = next;
-      env = environment(next);
-      revision = seed.revision;
-      const place = (at: number) => {
-        body = { ...seed.body, featureCooldowns: { ...seed.body.featureCooldowns } };
-        lap = { ...seed.lap, splits: [...seed.lap.splits] };
-        control = seed.input;
-        simulatedAt = at;
-        error = { x: 0, z: 0, heading: 0 };
-        lastDraw = now;
-      };
-      if (!initialised) {
-        clock = {
-          elapsed:
-            next.elapsedMs + (active ? Math.max(0, Math.min(500, roundTripMs / 2)) : 0),
-          at: now,
-        };
-        initialised = true;
-        recovery = seed.recovery;
-        place(next.elapsedMs);
-        return;
-      }
-      if (finished) return;
-      // Back to track is the room placing the kart. A position ping is not.
-      if (recovered) {
-        samples = [];
-        recovery = seed.recovery;
-        place(elapsed(now));
-        return;
-      }
-      recovery = seed.recovery;
-      // The opening snapshot can be the grid at zero, before the collect clock
-      // starts. Catch the phone clock up while the kart is still parked, without
-      // stepping the gap or moving it. Once it is moving, the phone clock stays
-      // its own.
-      const parked =
-        body !== undefined &&
-        lap !== undefined &&
-        Math.hypot(body.vx, body.vz) < 0.5 &&
-        lap.done === 0 &&
-        lap.checkpoint === 0 &&
-        Math.abs(lap.distance) < 1;
-      if (parked && active && next.elapsedMs > elapsed(now)) {
-        clock = { elapsed: next.elapsedMs, at: now };
-        simulatedAt = next.elapsedMs;
-      }
-      // Start boost and item boosts live on the room body. Take a stronger one
-      // without adopting the room's position. The room's copy is aged to the
-      // phone's clock first, so a room running behind cannot keep topping up a
-      // boost the phone has already spent.
-      const roomBoostMs = seed.body.boostMs - Math.max(0, simulatedAt - next.elapsedMs);
-      if (body && roomBoostMs > body.boostMs) {
-        body = {
-          ...body,
-          boostMs: roomBoostMs,
-          boostLevel: Math.max(body.boostLevel ?? 0, seed.body.boostLevel ?? 0),
-        };
-      }
-    },
-    finish: () => finished,
-    /** Where this kart is on the phone, for the room to adopt with the next controls. */
-    report(now: number): KartPoseReport | undefined {
-      if (!active || finished) return undefined;
-      advance(elapsed(now));
-      if (!body) return undefined;
-      const round = (value: number, places: number) =>
-        Math.round(value * 10 ** places) / 10 ** places;
-      return {
-        at: Math.round(simulatedAt),
-        x: round(body.x, 2),
-        z: round(body.z, 2),
-        heading: round(body.heading, 4),
-        vx: round(body.vx, 2),
-        vz: round(body.vz, 2),
-      };
-    },
-    pose(now: number): PredictedPose | undefined {
-      advance(elapsed(now));
-      if (!body) return undefined;
-      const fade = Math.exp((-12 * Math.max(0, now - lastDraw)) / 1000);
-      error = { x: error.x * fade, z: error.z * fade, heading: error.heading * fade };
-      lastDraw = now;
-      return {
-        x: body.x + error.x,
-        z: body.z + error.z,
-        heading: body.heading + error.heading,
-        speed: body.vx * Math.cos(body.heading) + body.vz * Math.sin(body.heading),
-        turnRate: Math.max(-10, Math.min(10, body.turn)),
-        height: Math.max(0, body.height ?? 0),
-      };
-    },
-  };
-}
-
 export function createSelfPrediction() {
-  const legacy = createLegacyPrediction(),
-    rollback = createRollbackPrediction();
-  let device = false;
+  const prediction = createCosmeticPrediction();
   const listeners = new Set<(pose: PredictedPose) => void>();
   return {
-    configure: legacy.configure,
-    input(value: DrivingInput, now: number) {
-      legacy.input(value, now);
-      rollback.input(value, now);
-    },
-    published(value: KartInput, now: number) {
-      rollback.input(value, now, value.sequence);
-    },
-    running(value: boolean, now: number) {
-      rollback.running(value, now);
-    },
-    server(race: KartRaceView, now: number, rtt: number) {
-      device = race.timingMode === "device-v1";
-      if (device) rollback.server(race, now, rtt);
-      else legacy.server(race, now, rtt);
-    },
+    configure: prediction.configure,
+    input: prediction.input,
+    server: prediction.server,
     subscribe(listener: (pose: PredictedPose) => void) {
       listeners.add(listener);
       return () => {
@@ -547,20 +313,10 @@ export function createSelfPrediction() {
       };
     },
     pose(now: number) {
-      const pose = device ? rollback.pose(now) : legacy.pose(now);
+      const pose = prediction.pose(now);
       if (pose) for (const listener of listeners) listener(pose);
       return pose;
     },
-    finish() {
-      return device ? rollback.finish() : undefined;
-    },
-    /** Phone-timed races only: the pose to send with controls. */
-    report(now: number) {
-      return device ? rollback.report(now) : undefined;
-    },
-    reset() {
-      legacy.reset();
-      rollback.reset();
-    },
+    reset: prediction.reset,
   };
 }

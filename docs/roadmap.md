@@ -126,8 +126,9 @@ Status key:
 - Room link QR code for phones.
 - An optional public quick-play list of open rooms.
 
-New races use room-authoritative crossings and split times. Active device-timed
-races carried over from older builds can finish under their original timing rules.
+Races use room-authoritative crossings and split times. The legacy device-timed
+path is removed: a stored device-timed race returns its room to the lobby and
+old clients must reload.
 
 ### Phase 5: presentation (done)
 

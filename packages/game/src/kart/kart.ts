@@ -1,4 +1,3 @@
-import { kartFinishSchema } from "./kart-rollback-schema.ts";
 import { type KartSettings, type KartSettingHistory } from "./kart-settings.ts";
 import { polylineTrack, raceTrack } from "./kart-polyline-tracks.ts";
 import {
@@ -30,7 +29,6 @@ import {
   kartTrackId,
   type KartControls,
   type KartInput,
-  type KartPoseReport,
   type KartDriver,
   type KartLookHistory,
   type KartLookName,
@@ -146,8 +144,6 @@ type Driver = Omit<
     progress: number;
   };
   lastRecoveryAt?: number;
-  /** The last pose report adopted from this kart's phone (phone-timed races). */
-  reported?: { x: number; z: number; at: number };
   lastImpact?: KartContactEvent;
   disconnected?: boolean;
   lap?: { crossingsMs: (number | null)[]; recoveries: number };
@@ -165,7 +161,6 @@ type Driver = Omit<
   launch?: "perfect" | "good" | "late";
 };
 export type KartRace = {
-  timingMode?: "device-v1";
   checkpointRevision?: number;
   raceId: string;
   elapsedMs: number;
@@ -386,7 +381,6 @@ function applyInput(
   input: KartInput,
   elapsed: number,
   launches = false,
-  race?: KartRace,
 ): boolean {
   if (
     driver.status !== "RACING" ||
@@ -403,121 +397,6 @@ function applyInput(
   };
   driver.inputUntil = elapsed + 400;
   if (launches && input.gas && !driver.launch) launchKart(driver, elapsed);
-  if (input.pose && race) adoptReportedPose(driver, input.pose, race, elapsed);
-  return true;
-}
-
-/**
- * Limits on a phone's pose report. The room only moves its copy of a kart to
- * where the phone says it is when getting there was possible.
- */
-export const kartPoseTuning = {
-  /** Faster than any kart goes, even boosted at 150cc, in metres a second. */
-  maxSpeed: 60,
-  /** Allowance for rounding and clock jitter, in metres. */
-  slack: 2,
-  /** How far the room's own copy may have wandered and still be corrected. */
-  drift: 8,
-  /** A report further than this from the race clock is stale or invented. */
-  windowMs: 1500,
-  /** Furthest from the course centreline a report may be, in metres. */
-  routeDistance: 20,
-} as const;
-
-/** True when segment a–b passes through segment c–d. */
-function segmentsCross(
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-  wall: { ax: number; az: number; bx: number; bz: number },
-) {
-  const side = (
-    px: number,
-    pz: number,
-    qx: number,
-    qz: number,
-    rx: number,
-    rz: number,
-  ) => Math.sign((qx - px) * (rz - pz) - (qz - pz) * (rx - px));
-  return (
-    side(ax, az, bx, bz, wall.ax, wall.az) * side(ax, az, bx, bz, wall.bx, wall.bz) <
-      0 &&
-    side(wall.ax, wall.az, wall.bx, wall.bz, ax, az) *
-      side(wall.ax, wall.az, wall.bx, wall.bz, bx, bz) <
-      0
-  );
-}
-
-/**
- * Phone-timed races: the phone simulates its own kart and reports where it is
- * with its controls. The room's copy would otherwise drift (it only sees the
- * controls ten times a second) and can end up stuck on a barrier the phone
- * never touched. A report is adopted only when it moves forward in time, at a
- * believable speed, without passing through a wall and while still on the
- * course, from either the last report or the room's own copy. The jump runs
- * through the same lap gates as a physics step, so no gate is skipped.
- * Returns whether the report was adopted.
- */
-export function adoptReportedPose(
-  d: Driver,
-  pose: KartPoseReport,
-  race: KartRace,
-  elapsed: number,
-): boolean {
-  if (race.timingMode !== "device-v1" || d.cpu || d.status !== "RACING") return false;
-  const tuning = kartPoseTuning;
-  if (Math.abs(pose.at - elapsed) > tuning.windowMs) return false;
-  if (d.reported && pose.at <= d.reported.at) return false;
-  const track = raceTrack(race.trackId, race.mirror);
-  const nearby = track?.nearbyWalls ?? nearbyRingWalls;
-  const projection = track?.route.progress(pose.x, pose.z);
-  if (projection && projection.distance > tuning.routeDistance) return false;
-  if (!track && Math.abs(Math.hypot(pose.x, pose.z) - 42) > 12) return false;
-  const reachable = (x: number, z: number, ms: number, allowance: number) => {
-    const distance = Math.hypot(pose.x - x, pose.z - z);
-    if (distance > (tuning.maxSpeed * Math.max(0, ms)) / 1000 + allowance) return false;
-    const walls = nearby((x + pose.x) / 2, (z + pose.z) / 2, distance / 2 + 2);
-    return !walls.some((wall) => segmentsCross(x, z, pose.x, pose.z, wall));
-  };
-  const fromReport =
-    d.reported !== undefined &&
-    reachable(d.reported.x, d.reported.z, pose.at - d.reported.at, tuning.slack);
-  const fromRoom =
-    !fromReport &&
-    reachable(d.x, d.z, Math.abs(pose.at - elapsed), tuning.slack + tuning.drift);
-  if (!fromReport && !fromRoom) return false;
-  const moved = Math.hypot(pose.x - d.x, pose.z - d.z);
-  const forward = pose.vx * Math.cos(pose.heading) + pose.vz * Math.sin(pose.heading);
-  d.x = pose.x;
-  d.z = pose.z;
-  d.heading = pose.heading;
-  d.speed = forward;
-  if (d.physics)
-    d.physics = {
-      ...d.physics,
-      x: pose.x,
-      z: pose.z,
-      heading: pose.heading,
-      vx: pose.vx,
-      vz: pose.vz,
-    };
-  d.reported = { x: pose.x, z: pose.z, at: pose.at };
-  // One lap step for the jump: fast enough to count as plausible, so a gate
-  // between the old and new positions is crossed rather than skipped.
-  const stepMs = 20;
-  const speed = Math.max(Math.abs(forward), (moved * 1000) / stepMs);
-  progressLap(
-    d,
-    elapsed,
-    stepMs,
-    speed,
-    race.physicsVersion,
-    race,
-    track,
-    (track ? soloDriving : ringDriving).radius,
-    nearby,
-  );
   return true;
 }
 
@@ -746,7 +625,6 @@ function expandedTimeline(
           event.input,
           event.elapsed,
           next.launchVersion === 1,
-          next,
         );
   for (let from = next.elapsedMs; from < target;) {
     const end = Math.min(target, from + 20);
@@ -784,7 +662,6 @@ function expandedTimeline(
           event.input,
           event.elapsed,
           next.launchVersion === 1,
-          next,
         );
       }
       positions.set(driver.playerId, index);
@@ -889,7 +766,6 @@ export function reduceKartTimeline(
         event.input,
         event.elapsed,
         race.launchVersion === 1,
-        next,
       );
     }
     advanceDriver(
@@ -984,12 +860,11 @@ function applyUsePower(race: KartRace, driver: Driver, elapsedMs: number): boole
   return true;
 }
 
-/** Room reducer. Device timing is an explicit opt-in; points remain room-owned. */
+/** Room reducer. The room owns timing, places and points; phones send intents only. */
 export function reduceKart(
   race: KartRace,
   event:
     | { type: "input"; playerId: string; value: KartInput }
-    | { type: "device-finish"; playerId: string; elapsedMs: number; lapsMs: number[] }
     | { type: "tick"; elapsedMs: number }
     | { type: "release" }
     | { type: "recover"; playerId: string }
@@ -1002,33 +877,6 @@ export function reduceKart(
   if (race.ended && event.type !== "clear-items" && event.type !== "items-spawning")
     return race;
   if (event.type === "tick") return reduceKartTimeline(race, [], event.elapsedMs);
-  if (event.type === "device-finish") {
-    const report = kartFinishSchema.safeParse({
-      raceId: race.raceId,
-      elapsedMs: event.elapsedMs,
-      lapsMs: event.lapsMs,
-    });
-    const driver = race.drivers.find((d) => d.playerId === event.playerId);
-    if (
-      race.timingMode !== "device-v1" ||
-      !report.success ||
-      !driver ||
-      driver.cpu ||
-      driver.status !== "RACING" ||
-      event.elapsedMs > (race.timeLimitMs ?? kartLimitMs) ||
-      event.lapsMs.length !== (race.laps ?? 1)
-    )
-      return race;
-    const next = copyRace(race);
-    const finished = next.drivers.find((d) => d.playerId === event.playerId)!;
-    finished.status = "FINISHED";
-    finished.lapTimeMs = event.elapsedMs;
-    finished.lapTimes = [...event.lapsMs];
-    finished.progress = 1;
-    finished.checkpoint = 8;
-    finished.speed = 0;
-    return settleRace(next);
-  }
   const next = copyRace(race);
   if (event.type === "retire") {
     const driver = next.drivers.find((row) => row.playerId === event.playerId);
@@ -1143,7 +991,6 @@ export function reduceKart(
       event.value,
       race.elapsedMs,
       race.launchVersion === 1,
-      next,
     )
     ? next
     : race;
@@ -1415,8 +1262,7 @@ function stepDriver(
 
 /**
  * Lap gates, recap crossings, safe points and new laps for one step of a
- * kart's movement. Shared by the physics step and an adopted device pose,
- * so both pass the same ordered gates.
+ * kart's movement in the room's simulation.
  */
 function progressLap(
   d: Driver,
@@ -1489,7 +1335,7 @@ function progressLap(
       checkpoint: 0,
       progress: d.progress,
     };
-  } else if (lap.finished && !(race?.timingMode === "device-v1" && !d.cpu)) {
+  } else if (lap.finished) {
     d.status = "FINISHED";
     // The finish time is the whole race.
     d.lapTimeMs = elapsed;
@@ -1573,7 +1419,6 @@ export function projectKartRace(
       : originalFinish;
   return kartRaceSchema.parse({
     raceId: race.raceId,
-    timingMode: race.timingMode,
     courseEnabled: race.courseEnabled ?? false,
     ...(race.opponentsEnabled ? { opponentsEnabled: true } : {}),
     ...(race.settings && Object.keys(race.settings).length > 0
@@ -1607,9 +1452,7 @@ export function projectKartRace(
     ended: race.ended,
     selfPlayerId,
     // An exact per-seat anchor lets the client predict the driver's drawing.
-    // Only older device-timed races also use this seed to report a finish.
-    ...((race.timingMode === "device-v1" || race.checkpointRevision !== undefined) &&
-    selfDriver
+    ...(race.checkpointRevision !== undefined && selfDriver
       ? {
           rollback: {
             revision: race.checkpointRevision ?? 0,

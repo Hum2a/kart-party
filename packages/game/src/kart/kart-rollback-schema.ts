@@ -1,20 +1,6 @@
 import { z } from "zod";
 const scalar = z.number().finite();
 const duration = z.number().int().min(0).max(540000);
-export const kartFinishSchema = z
-  .object({
-    raceId: z.string().min(1).max(120),
-    elapsedMs: duration.positive(),
-    lapsMs: z.array(duration.positive()).min(1).max(3),
-  })
-  .strict()
-  .refine(
-    (r) =>
-      r.lapsMs.at(-1) === r.elapsedMs &&
-      r.lapsMs.every((t, i) => i === 0 || t > r.lapsMs[i - 1]!),
-    "Lap splits must increase and end at the finish time.",
-  );
-export type KartFinish = z.infer<typeof kartFinishSchema>;
 /** This guest's exact accepted body; never another racer's private state. */
 export const kartRollbackSchema = z
   .object({

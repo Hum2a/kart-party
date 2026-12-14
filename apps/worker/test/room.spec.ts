@@ -380,14 +380,13 @@ describe("KartRoom", () => {
       type: "input",
       input: { raceId, sequence: 1, steer: 0, gas: true, brake: false, drift: false },
     });
+    // The old finish-report message is no longer part of the protocol.
     ada.client.send({
       type: "finish",
       requestId: "f1",
       report: { raceId, elapsedMs: 18_000, lapsMs: [18_000] },
     });
-    expect(await ada.client.next("ack", (m) => m.requestId === "f1")).toMatchObject({
-      ok: false,
-    });
+    expect(await ada.client.next("error")).toMatchObject({ code: "bad-request" });
     await driveToResults(stub);
     const results = await ada.client.next("room", (m) => m.room.phase === "results");
     const humans = results.room.results!.filter((row) => !row.cpu);
@@ -488,6 +487,34 @@ describe("phase 1 options", () => {
       weather: "dry",
       bumping: true,
       itemFrequency: "normal",
+    });
+  });
+});
+
+describe("legacy device-timed races", () => {
+  it("never resumes a restored device-v1 race: the room returns to its lobby", async () => {
+    const code = await createRoom();
+    const ada = await join(code, "Ada");
+    ada.client.send({ type: "start", requestId: "go" });
+    const countdown = await ada.client.next(
+      "room",
+      (m) => m.room.phase === "countdown" || m.room.phase === "racing",
+    );
+    expect(countdown.room.raceId).toBeTruthy();
+    // Simulate a race saved by an older build, then restart the room.
+    const stub = roomStub(code);
+    await runInDurableObject(stub, (_instance, state) => {
+      const race = state.storage.kv.get<Record<string, unknown>>("race")!;
+      state.storage.kv.put("race", { ...race, timingMode: "device-v1" });
+    });
+    await evictDurableObject(stub);
+    const back = await join(code, "Ada", ada.welcome.token);
+    expect(back.room.phase).toBe("lobby");
+    expect(back.room.raceId).toBeUndefined();
+    await runInDurableObject(stub, (_instance, state) => {
+      expect(state.storage.kv.get("race")).toBeUndefined();
+      const meta = state.storage.kv.get<{ phase: string }>("meta")!;
+      expect(meta.phase).toBe("lobby");
     });
   });
 });

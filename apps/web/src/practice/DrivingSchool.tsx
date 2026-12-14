@@ -68,7 +68,6 @@ export function DrivingSchool() {
         input.current = value;
         local.onInput(value);
       },
-      finish: local.onFinish,
       item: (raceId: string) => {
         const ack = local.useItem(raceId);
         if (ack.ok) itemUsed.current = true;
@@ -80,7 +79,7 @@ export function DrivingSchool() {
         return ack;
       },
     }),
-    [local.onInput, local.onFinish, local.useItem, local.recover],
+    [local.onInput, local.useItem, local.recover],
   );
   const drivers = useMemo(
     () => new Map([[practicePlayerId, { style: setup.driver, paint: setup.paint }]]),

@@ -41,7 +41,7 @@ flowchart LR
 
 - Hosted inside a Cloudflare Durable Object (`KartRoom`) per 4-letter room code.
 - Owns the room metadata (`meta`), roster (`players`), active `RaceSession` (`race`), and SQLite-backed KV storage (`this.ctx.storage.kv`).
-- **Persists before acknowledging**: mutations (`hello`, `settings`, `driver`, `start`, `lobby`, `finish`, `item`, `recover`) write to SQLite KV before sending `ack` or broadcasting room state.
+- **Persists before acknowledging**: mutations (`hello`, `settings`, `driver`, `start`, `lobby`, `item`, `recover`) write to SQLite KV before sending `ack` or broadcasting room state.
 - A single Durable Object alarm starts the race and drives the 10 Hz tick, public-list renewals, seat reservation checks and deletion after six idle hours. If a saved room is loaded with no alarm, it schedules one from the saved phase.
 
 ---
@@ -62,8 +62,8 @@ stateDiagram-v2
 
 1. **Input Queueing**: Steering/pedal intents (`input` messages) arrive over WebSocket and are rate-limited (`capacity: 40, refillPerSecond: 25`) and stamped with `now - goAt`. Up to 4 pending inputs per racer are held in memory and folded into the next 100 ms `tick()`, which steps the underlying `20 ms` physics loop cleanly.
 2. **Checkpointing.** Running race state is checkpointed every 10 ticks and whenever a driver finishes. Race creation, settlement and lobby return each group related state changes in a synchronous SQLite transaction. Settlement saves the result, accumulated wins and any cup points together.
-3. **Race authority.** For new races, `RaceSession` computes lap gates, splits, finishes and shared item interactions from sequenced inputs. The browser predicts the driver's kart for immediate feedback and corrects it from room frames. Finishing in an open tab or reconnecting both use the room's saved driver status and results.
-4. **Compatibility.** A restored race marked `device-v1` can still adopt validated poses and accept a finish report. Repeating an identical accepted report returns success, including after settlement.
+3. **Race authority.** `RaceSession` computes lap gates, splits, finishes and shared item interactions from sequenced inputs. The browser predicts the driver's kart for immediate feedback and corrects it from room frames; it never reports a pose or a finish. Finishing in an open tab or reconnecting both use the room's saved driver status and results.
+4. **Compatibility.** The legacy device-timed (`device-v1`) path is removed. A stored race still marked `device-v1` never resumes: the room returns to its lobby on load and old clients must reload. Rooms idle for six hours are wiped anyway, so this only catches a race saved moments before an update.
 5. **Finish window.** The first human crossing opens a 30-second window, bounded by the race cap. The room projects its deadline to the browsers and records whether a DNF came from retirement, removal, disconnection or an expired window.
 
 ---
