@@ -17,9 +17,29 @@
 **An original, zero-asset browser kart racer.**
 Drift, slipstream, glide off ramps, and throw items across eight original tracks — solo against CPU rivals or online with up to eight human racers on phones and laptops.
 
-[Play Now](https://kart.humza.website) · [Tracks](#tracks) · [Gameplay & Mechanics](#gameplay--mechanics) · [Getting Started](#getting-started) · [Docs](docs/architecture.md) · [Licence](#licence)
+[Play Now](https://kart.humza.website) · [How to play](#how-to-play) · [Tracks](#tracks) · [Gameplay & Mechanics](#gameplay--mechanics) · [Getting Started](#getting-started) · [Docs](docs/architecture.md) · [Licence](#licence)
+
+<img src="docs/assets/gameplay.gif" alt="Gameplay clip: a kart launches from the Party Ring grid and drives into the first bend" width="640" />
 
 </div>
+
+## How to play
+
+1. **Pick a race.** Choose **Quick practice** for a one-lap race against easy rivals, **Practise solo** for a single race, Grand Prix cup or ghost time trial, or **Race friends** to open a room and share its four-letter code.
+2. **Drive.** Accelerate with `W` or `↑` (the **A** pedal on touch), steer with `A`/`D` or `←`/`→`, brake or reverse with `S` or `↓`, and hold `Space` while steering to drift. Release the drift for a boost.
+3. **Use items and recover.** Press `E` to use a held item and `R` to return to the track after a spin or a bad landing. On a phone, use the on-screen pedals and thumb pad or steering slider; a gamepad works too.
+4. **Finish first.** Cross every checkpoint, mind the hazards and shortcuts, and beat the room-recorded clock. New to kart racers? Start with **Driving school** for braking, drifting and boosts.
+
+<div align="center">
+  <img src="docs/assets/screenshot-race.png" alt="Screenshot: chase view of a red kart racing round Party Ring" width="49%" />
+  <img src="docs/assets/screenshot-home.png" alt="Screenshot: Kart Party home screen with Race friends, Quick practice, Practise solo and Driving school" width="49%" />
+</div>
+
+<div align="center">
+  <img src="docs/assets/screenshot-practice.png" alt="Screenshot: practice setup with driver, kart paint and kart body choices" width="70%" />
+</div>
+
+_Screenshots and clip captured from the production build._
 
 ---
 
@@ -28,6 +48,7 @@ Drift, slipstream, glide off ramps, and throw items across eight original tracks
 
 ## Contents
 
+- [How to play](#how-to-play)
 - [Highlights](#highlights)
 - [Tracks](#tracks)
 - [Gameplay and mechanics](#gameplay--mechanics)
@@ -262,15 +283,17 @@ npm run deploy
 
 ## Documentation
 
-| Guide                                               | What You Will Find                                                                                                                                                                                |
-| :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [**Architecture Deep Dive**](docs/architecture.md)  | `RaceSession` lifecycle, `KartRoom` Durable Object alarm loop, SQLite persistence, room-authoritative crossings and finishes (legacy device-timed races removed), and adaptive Three.js rendering |
-| [**HTTP & WebSocket Protocol**](docs/protocol.md)   | REST endpoints, WebSocket upgrade flow, all Zod-validated `ClientMessage` & `ServerMessage` payloads, and rate limits                                                                             |
-| [**Gameplay & Tuning Reference**](docs/gameplay.md) | Physics constants, drift & slipstream math, launch timing, item weights, track specs, and CPU roster                                                                                              |
-| [**Development**](docs/development.md)              | Local workflow, where to change the rules, the client and the room, and how the test suites fit together                                                                                          |
-| [**Deployment**](docs/deployment.md)                | How the live Worker on `kart.humza.website` is built and published                                                                                                                                |
-| [**Contributing Guide**](CONTRIBUTING.md)           | Workspace rules, British English copy guidelines, verification checklist, and PR expectations                                                                                                     |
-| [**Third-Party Notices**](THIRD_PARTY_NOTICES.md)   | Provenance notes and MIT attribution for the adapted kart handling model                                                                                                                          |
+| Guide                                                   | What You Will Find                                                                                                                                                                                |
+| :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [**Architecture Deep Dive**](docs/architecture.md)      | `RaceSession` lifecycle, `KartRoom` Durable Object alarm loop, SQLite persistence, room-authoritative crossings and finishes (legacy device-timed races removed), and adaptive Three.js rendering |
+| [**HTTP & WebSocket Protocol**](docs/protocol.md)       | REST endpoints, WebSocket upgrade flow, all Zod-validated `ClientMessage` & `ServerMessage` payloads, and rate limits                                                                             |
+| [**Gameplay & Tuning Reference**](docs/gameplay.md)     | Physics constants, drift & slipstream math, launch timing, item weights, track specs, and CPU roster                                                                                              |
+| [**Development**](docs/development.md)                  | Local workflow, where to change the rules, the client and the room, and how the test suites fit together                                                                                          |
+| [**Deployment**](docs/deployment.md)                    | How the live Worker on `kart.humza.website` is built and published                                                                                                                                |
+| [**Performance**](docs/performance.md)                  | Measured bundle, offline-cache, adaptive-quality and room-load numbers, with real-device checks still to confirm                                                                                  |
+| [**Release checklist**](CONTRIBUTING.md#release-checks) | The checks to run against a release commit, including fresh-profile, offline, update and small-phone passes                                                                                       |
+| [**Contributing Guide**](CONTRIBUTING.md)               | Workspace rules, British English copy guidelines, verification checklist, and PR expectations                                                                                                     |
+| [**Third-Party Notices**](THIRD_PARTY_NOTICES.md)       | Provenance notes and MIT attribution for the adapted kart handling model                                                                                                                          |
 
 ---
 
