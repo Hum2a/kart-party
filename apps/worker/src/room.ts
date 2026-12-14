@@ -2,119 +2,69 @@ import { DurableObject } from "cloudflare:workers";
 import {
   RaceSession,
   roomProtocolVersion,
-  clientMessageSchema,
-  commandRateLimit,
   countdownMs,
   defaultDriverStyle,
   defaultKartPaint,
   grandPrixDone,
   grandPrixNextTrack,
-  grandPrixTable,
-  kartCup,
-  roomSettingsSchema,
   defaultRoomSettings,
-  emoteRateLimit,
   kartTickMs,
-  maxClientMessageBytes,
   maxRoomPlayers,
   playlistTrack,
-  publicRoomTtlMs,
   raceResults,
   roomCodeSchema,
   takeToken,
   uniqueNickname,
   type ClientMessage,
   type DriverStyle,
-  type GrandPrixState,
   type KartEmote,
   type KartPhrase,
   type KartBody,
   type KartPaint,
-  type KartRace,
-  type PublicRoom,
   type RateBucket,
-  type RateLimit,
-  type RaceResult,
-  type RoomPhase,
   type RoomSettings,
-  type RoomView,
   type ServerMessage,
 } from "@kart-party/game";
+import {
+  checkpointEveryTicks,
+  hashToken,
+  idleRoomMs,
+  listingRenewMs,
+  maxRoomSockets,
+  newRaceMetrics,
+  randomId,
+  type Attachment,
+  type Meta,
+  type StoredPlayer,
+} from "./room-types.ts";
+import {
+  parseClientMessage,
+  rateBucketKey,
+  rateLimitFor,
+  rateLimitReplies,
+} from "./room-connection.ts";
+import {
+  loadStoredRoom,
+  saveMeta as persistMeta,
+  savePlayers as persistPlayers,
+  saveRace as persistRace,
+} from "./room-persistence.ts";
+import {
+  availableSeats as countAvailableSeats,
+  buildRoomView,
+  reservationEnd,
+} from "./room-roster.ts";
+import { listingKey, listingSummary, nextReservationEnd } from "./room-listing.ts";
 
-/** Controls arrive about ten times a second per racer; allow bursts on reconnect. */
-const inputRateLimit: RateLimit = { capacity: 40, refillPerSecond: 25 };
-/** A room with nobody connected is wiped after this long. */
-export const idleRoomMs = 6 * 60 * 60 * 1000;
-/** Save the running race this often; finishes, items and recoveries save at once. */
-const checkpointEveryTicks = 10;
-const listingRenewMs = publicRoomTtlMs / 3;
-export const seatReservationMs = 45_000;
-/** Sockets per room, including reconnects and not-yet-joined visitors (#6). */
-export const maxRoomSockets = maxRoomPlayers * 3;
+export { idleRoomMs, maxRoomSockets, seatReservationMs } from "./room-types.ts";
 
-function newRaceMetrics() {
-  return {
-    ticks: 0,
-    worstAlarmLagMs: 0,
-    frames: 0,
-    frameBytes: 0,
-    checkpoints: 0,
-  };
-}
 const utf8 = new TextEncoder();
 
-type Meta = {
-  code: string;
-  createdAt: number;
-  lastActiveAt: number;
-  phase: RoomPhase;
-  settings: RoomSettings;
-  hostId: string | null;
-  goAt?: number;
-  raceId?: string;
-  raceCount: number;
-  setupVersion?: number;
-  results?: RaceResult[];
-  /** The Grand Prix in progress or just finished, when the room is in that mode. */
-  grandPrix?: GrandPrixState;
-  /** Only racers already on the roster may come back in. Absent on older rooms. */
-  locked?: boolean;
-  /** Shown on the public quick-play list. */
-  listed?: boolean;
-};
-type StoredPlayer = {
-  playerId: string;
-  name: string;
-  tokenHash: string;
-  driver: DriverStyle;
-  /** Absent on racers saved before kart paint existed. */
-  paint?: KartPaint;
-  body?: KartBody;
-  wins: number;
-  joinedAt: number;
-  /** Ready for the next race; cleared when a race starts. */
-  ready?: boolean;
-  disconnectedAt?: number;
-};
-type Attachment = { playerId?: string };
-
-const randomId = (bytes: number) => {
-  const data = crypto.getRandomValues(new Uint8Array(bytes));
-  return btoa(String.fromCharCode(...data))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-};
-
-async function hashToken(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
 /**
- * One online room. It owns the roster, the host, the phase and the race.
+ * One online room: the race loop and intent handling. Connection parsing
+ * lives in room-connection.ts, stored shapes in room-persistence.ts, the
+ * roster and its view in room-roster.ts, and shared types/constants in
+ * room-types.ts. It owns the roster, the host, the phase and the race.
  * Browsers send intents over one WebSocket; the room answers with room views,
  * per-racer race views and acknowledgements. State that matters is written to
  * this object's SQLite-backed storage before any acknowledgement; queued
@@ -140,43 +90,14 @@ export class KartRoom extends DurableObject<Env> {
   }
 
   private async load() {
-    const kv = this.ctx.storage.kv;
-    this.meta = kv.get<Meta>("meta");
-    // Rooms saved before CPU levels and item modes keep working.
-    if (this.meta) {
-      const settings = this.meta.settings as Omit<Partial<RoomSettings>, "items"> & {
-        items?: RoomSettings["items"] | boolean;
-      };
-      const upgraded = roomSettingsSchema.safeParse({
-        ...defaultRoomSettings,
-        ...settings,
-        items:
-          settings.items === true
-            ? "all"
-            : settings.items === false
-              ? "off"
-              : settings.items,
-      });
-      this.meta.settings = upgraded.success
-        ? upgraded.data
-        : { ...defaultRoomSettings };
-    }
-    this.players = new Map(
-      (kv.get<StoredPlayer[]>("players") ?? []).map((player) => [
-        player.playerId,
-        player,
-      ]),
-    );
-    const stored = kv.get<KartRace & { timingMode?: string }>("race");
-    // A race saved by an older build could be device-timed. That path is
-    // removed, so such a race never resumes: the room returns to its lobby
-    // below and old clients must reload. Rooms idle for six hours are wiped
-    // anyway, so this only catches a race saved moments before the update.
-    const race = stored?.timingMode === "device-v1" ? undefined : stored;
-    this.session = race ? RaceSession.restore(race) : undefined;
+    const stored = loadStoredRoom(this.ctx.storage.kv);
+    this.meta = stored.meta;
+    this.players = stored.players;
+    this.session = stored.session;
+    const race = stored.race;
     const meta = this.meta;
     if (!meta) return;
-    if (stored && !race && meta.phase !== "lobby") {
+    if (stored.fencedRace && meta.phase !== "lobby") {
       meta.phase = "lobby";
       meta.goAt = undefined;
       meta.raceId = undefined;
@@ -214,16 +135,14 @@ export class KartRoom extends DurableObject<Env> {
   }
 
   private saveMeta() {
-    this.ctx.storage.kv.put("meta", this.meta);
+    persistMeta(this.ctx.storage.kv, this.meta);
   }
   private savePlayers() {
-    this.ctx.storage.kv.put("players", [...this.players.values()]);
+    persistPlayers(this.ctx.storage.kv, this.players);
   }
   private saveRace() {
-    if (this.session) {
-      this.ctx.storage.kv.put("race", this.session.race);
-      if (this.raceMetrics) this.raceMetrics.checkpoints++;
-    } else this.ctx.storage.kv.delete("race");
+    if (persistRace(this.ctx.storage.kv, this.session) && this.raceMetrics)
+      this.raceMetrics.checkpoints++;
   }
 
   /** RPC from the Worker: claim this room for a new code. False if it is taken. */
@@ -254,7 +173,9 @@ export class KartRoom extends DurableObject<Env> {
       players: connected.size,
       phase: this.meta.phase,
       locked: Boolean(this.meta.locked),
-      openSeats: this.meta.locked ? 0 : this.availableSeats(connected, Date.now()),
+      openSeats: this.meta.locked
+        ? 0
+        : countAvailableSeats(this.players, connected, Date.now()),
     };
   }
 
@@ -305,53 +226,19 @@ export class KartRoom extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const now = Date.now();
-    const size = typeof raw === "string" ? raw.length : raw.byteLength;
-    if (size > maxClientMessageBytes) {
-      this.send(ws, {
-        type: "error",
-        code: "bad-request",
-        message: "Message too large.",
-      });
+    const parsed = parseClientMessage(raw);
+    if ("error" in parsed) {
+      this.send(ws, { type: "error", code: "bad-request", message: parsed.error });
       return;
     }
-    let message: ClientMessage;
-    try {
-      const parsed = clientMessageSchema.safeParse(
-        JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)),
-      );
-      if (!parsed.success) throw new Error("invalid");
-      message = parsed.data;
-    } catch {
-      this.send(ws, {
-        type: "error",
-        code: "bad-request",
-        message: "Unrecognised message.",
-      });
-      return;
-    }
+    const message = parsed.message;
     const { playerId } = this.attachment(ws);
-    const limit =
-      message.type === "input"
-        ? inputRateLimit
-        : message.type === "emote" || message.type === "phrase"
-          ? emoteRateLimit
-          : commandRateLimit;
-    const bucket =
-      message.type === "input"
-        ? "i"
-        : message.type === "emote" || message.type === "phrase"
-          ? "e"
-          : "c";
-    const key = `${bucket}:${playerId ?? "anon"}:${message.type === "hello" ? "hello" : ""}`;
-    const taken = takeToken(this.buckets.get(key), limit, now);
+    const key = rateBucketKey(message, playerId);
+    const taken = takeToken(this.buckets.get(key), rateLimitFor(message), now);
     if (this.buckets.size > 200) this.buckets.clear();
     this.buckets.set(key, taken.bucket);
     if (!taken.allowed) {
-      if (
-        message.type !== "input" &&
-        message.type !== "emote" &&
-        message.type !== "phrase"
-      )
+      if (rateLimitReplies(message))
         this.send(ws, {
           type: "error",
           code: "rate-limited",
@@ -588,7 +475,7 @@ export class KartRoom extends DurableObject<Env> {
       }
       if (this.players.size >= maxRoomPlayers) {
         const gone = [...this.players.values()].find(
-          (p) => !connected.has(p.playerId) && this.reservationEnd(p) <= now,
+          (p) => !connected.has(p.playerId) && reservationEnd(p) <= now,
         );
         if (!gone) {
           this.send(ws, { type: "error", code: "full", message: "This room is full." });
@@ -1079,25 +966,12 @@ export class KartRoom extends DurableObject<Env> {
     this.saveRace();
   }
 
-  private reservationEnd(player: StoredPlayer) {
-    return player.disconnectedAt === undefined
-      ? 0
-      : player.disconnectedAt + seatReservationMs;
-  }
-
-  private availableSeats(connected: Set<string>, now: number) {
-    const occupied = [...this.players.values()].filter(
-      (player) => connected.has(player.playerId) || this.reservationEnd(player) > now,
-    ).length;
-    return maxRoomPlayers - occupied;
-  }
-
   /** Sharing the race alarm keeps directory renewals and reservation expiry hibernation-safe. */
   private async scheduleBetweenRaces(now: number) {
     const meta = this.meta;
     if (!meta || (meta.phase !== "lobby" && meta.phase !== "results")) return;
     const reservations = [...this.players.values()]
-      .map((player) => this.reservationEnd(player))
+      .map((player) => reservationEnd(player))
       .filter((end) => end > now);
     const expiry =
       this.connectedIds().size > 0 ? now + idleRoomMs : meta.lastActiveAt + idleRoomMs;
@@ -1114,29 +988,15 @@ export class KartRoom extends DurableObject<Env> {
     const meta = this.meta;
     if (!meta) return;
     const here = this.connectedIds();
-    this.listingRecheckAt = Math.min(
-      ...[...this.players.values()]
-        .map((player) => this.reservationEnd(player))
-        .filter((end) => end > now),
+    this.listingRecheckAt = nextReservationEnd(this.players, now);
+    const summary = listingSummary(
+      meta,
+      this.players,
+      here,
+      this.session?.race.trackId,
+      now,
     );
-    const openSeats = this.availableSeats(here, now);
-    const open = meta.listed && !meta.locked && here.size > 0 && openSeats > 0;
-    const summary: PublicRoom | undefined = open
-      ? {
-          code: meta.code,
-          players: here.size,
-          openSeats,
-          phase: meta.phase,
-          mode: meta.settings.mode,
-          trackId:
-            this.session?.race.trackId ??
-            (meta.grandPrix ? grandPrixNextTrack(meta.grandPrix) : undefined) ??
-            meta.settings.trackId,
-          cupId: meta.settings.cupId,
-          updatedAt: now,
-        }
-      : undefined;
-    const key = summary ? JSON.stringify({ ...summary, updatedAt: 0 }) : "";
+    const key = listingKey(summary);
     // After a restart `listing` is unknown, so the first change always reports.
     if (key === this.listing && now < this.listingRenewAt) return;
     const was = this.listing;
@@ -1158,50 +1018,8 @@ export class KartRoom extends DurableObject<Env> {
 
   // ---- views ---------------------------------------------------------------
 
-  private roomView(selfId: string): RoomView {
-    const meta = this.meta!;
-    const connected = this.connectedIds();
-    return {
-      code: meta.code,
-      phase: meta.phase,
-      settings: meta.settings,
-      hostId: meta.hostId,
-      selfId,
-      locked: Boolean(meta.locked),
-      listed: Boolean(meta.listed),
-      setupVersion: meta.setupVersion ?? 0,
-      players: [...this.players.values()]
-        .sort((a, b) => a.joinedAt - b.joinedAt)
-        .map((p) => {
-          const reservedUntil = this.reservationEnd(p);
-          return {
-            playerId: p.playerId,
-            name: p.name,
-            driver: {
-              style: p.driver,
-              ...(p.paint ? { paint: p.paint } : {}),
-              ...(p.body ? { body: p.body } : {}),
-            },
-            connected: connected.has(p.playerId),
-            ready: Boolean(p.ready),
-            ...(reservedUntil > 0 ? { reservedUntil } : {}),
-            wins: p.wins,
-          };
-        }),
-      ...(meta.goAt !== undefined && meta.phase !== "lobby" ? { goAt: meta.goAt } : {}),
-      ...(meta.raceId && meta.phase !== "lobby" ? { raceId: meta.raceId } : {}),
-      ...(meta.results ? { results: meta.results } : {}),
-      ...(meta.grandPrix
-        ? {
-            grandPrix: {
-              cupId: meta.grandPrix.cupId,
-              round: meta.grandPrix.races.length,
-              total: kartCup(meta.grandPrix.cupId).tracks.length,
-              table: grandPrixTable(meta.grandPrix.races),
-            },
-          }
-        : {}),
-    };
+  private roomView(selfId: string) {
+    return buildRoomView(this.meta!, this.players, this.connectedIds(), selfId);
   }
 
   private broadcastRoom() {
