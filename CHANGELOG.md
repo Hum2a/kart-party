@@ -8,7 +8,14 @@ and the project uses [semantic versions](https://semver.org/).
 
 ## [Unreleased]
 
-Nothing waiting for a release.
+### Removed
+
+- The legacy device-timed (`device-v1`) race path. The room is now the only
+  authority for crossings, lap times and finishes in every race: browsers send
+  driving intents and the room records the result. Inputs no longer carry a
+  reported pose and there is no client finish report. A stored device-timed
+  race returns its room to the lobby instead of resuming, and an old client
+  sending a pose or finish report is refused and must reload.
 
 ## [0.2.0] - 2026-11-29
 
@@ -37,6 +44,8 @@ The first tagged release. Tagged as `v0.2.0`.
 - In phone-timed races the room adopts the phone's pose when the report moves
   forward in time and stays on the course. That stops the room's own copy
   getting stuck on a barrier while the phone has already driven on.
+  (Historical note for this release: phone-timed races were later removed;
+  see Unreleased above.)
 
 ## [0.1.0] - 2026-11-25
 
