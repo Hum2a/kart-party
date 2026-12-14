@@ -116,3 +116,26 @@ describe("leaderboard endpoints", () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe("anonymous error counting", () => {
+  it("accepts version and kind only, and rejects anything personal", async () => {
+    const ok = await SELF.fetch("https://kart.test/api/errors", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "0.2.0", kind: "render" }),
+    });
+    expect(ok.status).toBe(204);
+    const personal = await SELF.fetch("https://kart.test/api/errors", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "0.2.0", kind: "render", name: "Ada" }),
+    });
+    expect(personal.status).toBe(400);
+    const junk = await SELF.fetch("https://kart.test/api/errors", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "latest", kind: "render" }),
+    });
+    expect(junk.status).toBe(400);
+  });
+});

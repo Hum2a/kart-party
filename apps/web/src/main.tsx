@@ -9,11 +9,14 @@ import { installAudioLifecycle } from "./audio/mixer";
 import { getSettings, subscribeSettings, useSetting } from "./settings/settings";
 import { installPwa } from "./pwa/install";
 import { AppRecovery } from "./ui/AppRecovery";
+import { installAnalytics } from "./analytics";
 
 // Audio starts on the first tap or key press and pauses while the tab is hidden.
 installAudioLifecycle();
 // Keeps the install prompt, and registers the offline worker in production.
 installPwa();
+// Aggregate visit counting, only if a Cloudflare token was configured (#117).
+installAnalytics();
 // CSS reads the racer's own motion choice from here; the device setting has its own media query.
 const applyMotion = () => {
   const settings = getSettings();

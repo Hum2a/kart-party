@@ -40,3 +40,4 @@ export * from "./modes.ts";
 export * from "./frame-codec.ts";
 export * from "./ghost.ts";
 export * from "./leaderboard.ts";
+export * from "./telemetry.ts";

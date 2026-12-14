@@ -1,5 +1,8 @@
 import { Component, useEffect, useRef, type ReactNode } from "react";
 import { Button, LinkButton } from "./primitives";
+import { feedbackUrl } from "./feedback";
+import { reportClientError } from "./error-report";
+import { getSettings } from "../settings/settings";
 
 function RecoveryActions() {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -18,7 +21,20 @@ function RecoveryActions() {
         <LinkButton to="/" variant="secondary">
           Home
         </LinkButton>
+        <a
+          className="skin-control inline-flex min-h-11 items-center px-4 font-bold underline"
+          href={feedbackUrl({ graphics: getSettings().graphics })}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Send feedback
+        </a>
       </div>
+      <p className="text-sm text-muted">
+        Feedback opens a prefilled GitHub issue with only the game version, browser and
+        graphics setting. An anonymous error count (version and error kind only) helps
+        us spot breakage — see Privacy.
+      </p>
     </main>
   );
 }
@@ -35,6 +51,7 @@ export class AppRecovery extends Component<
   }
 
   componentDidCatch() {
+    reportClientError("render");
     this.props.onError?.();
   }
 

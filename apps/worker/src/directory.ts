@@ -9,6 +9,7 @@ import {
   publicRoomTtlMs,
   roomCodeSchema,
   type LeaderboardBoard,
+  type ErrorReport,
   type LeaderboardEntry,
   type PublicRoom,
 } from "@kart-party/game";
@@ -236,6 +237,49 @@ export class RoomDirectory extends DurableObject<Env> {
       }
     }
     return { ok: true, entries: this.publicEntries(parsedBoard) };
+  }
+
+  /**
+   * Anonymous client error counting (#117): aggregate counts by version and
+   * error kind only. The bucket hash (of the client address) is used for
+   * rate limiting and never stored alongside a count.
+   */
+  async countClientError(
+    report: ErrorReport,
+    bucketHash: string,
+    now: number,
+  ): Promise<boolean> {
+    const buckets =
+      this.ctx.storage.kv.get<Record<string, CreationBucket>>("errorBuckets") ?? {};
+    for (const [key, bucket] of Object.entries(buckets))
+      if (now - bucket.windowStart >= leaderboardActionWindowMs) delete buckets[key];
+    const bucket = buckets[bucketHash] ?? { windowStart: now, count: 0 };
+    if (bucket.count >= 60) return false;
+    bucket.count += 1;
+    buckets[bucketHash] = bucket;
+    const counts =
+      this.ctx.storage.kv.get<Record<string, { count: number; lastAt: number }>>(
+        "errorCounts",
+      ) ?? {};
+    const key = `${report.version}:${report.kind}`;
+    const entry = counts[key] ?? { count: 0, lastAt: now };
+    entry.count += 1;
+    entry.lastAt = now;
+    counts[key] = entry;
+    try {
+      const keptBuckets = Object.entries(buckets)
+        .sort((a, b) => b[1].windowStart - a[1].windowStart)
+        .slice(0, 500);
+      this.ctx.storage.kv.put("errorBuckets", Object.fromEntries(keptBuckets));
+      const keptCounts = Object.entries(counts)
+        .sort((a, b) => b[1].lastAt - a[1].lastAt)
+        .slice(0, 100);
+      this.ctx.storage.kv.put("errorCounts", Object.fromEntries(keptCounts));
+    } catch {
+      // Quota: drop the count rather than failing anyone's game.
+      return false;
+    }
+    return true;
   }
 
   async list(now: number): Promise<PublicRoom[]> {
