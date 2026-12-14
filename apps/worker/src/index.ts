@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import {
+  errorReportSchema,
   leaderboardBoardKey,
   leaderboardBoardSchema,
   leaderboardReportSchema,
@@ -248,6 +249,27 @@ app.post("/api/leaderboard/report", async (c) => {
   return c.json({ board, entries: result.entries }, 200, {
     "Cache-Control": "no-store",
   });
+});
+
+/**
+ * Anonymous client error counting (#117): version and error kind only,
+ * aggregated in the directory object. Nothing personal is accepted — the
+ * schema is strict — and the response says nothing back.
+ */
+app.post("/api/errors", async (c) => {
+  if (!originAllowed(c.req.url, c.req.header("Origin") ?? null))
+    return c.body(null, 403);
+  const parsed = errorReportSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.body(null, 400);
+  const address = c.req.header("CF-Connecting-IP");
+  const bucket = address ? await hashValue("error-count", address) : "local";
+  const counted = await directory(c.env).countClientError(
+    parsed.data,
+    bucket,
+    Date.now(),
+  );
+  if (counted) console.log(JSON.stringify({ event: "client-error", ...parsed.data }));
+  return c.body(null, 204);
 });
 
 app.all("/api/*", (c) => c.json({ error: "not-found" }, 404));

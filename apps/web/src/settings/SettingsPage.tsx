@@ -1,4 +1,5 @@
 import { appVersion, buildCommit } from "../version";
+import { feedbackUrl } from "../ui/feedback";
 import { useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { kartPaints } from "@kart-party/game";
@@ -418,6 +419,14 @@ export function SettingsPage() {
           <LinkButton to="/whats-new" variant="secondary">
             What’s new
           </LinkButton>
+          <a
+            className="skin-control inline-flex min-h-11 items-center px-4 font-bold underline"
+            href={feedbackUrl({ graphics: settings.graphics })}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Send feedback
+          </a>
           <Button
             variant="secondary"
             onClick={async () => {
