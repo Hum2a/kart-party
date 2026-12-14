@@ -30,13 +30,17 @@ function disableWebGL() {
   } as typeof getContext;
 }
 
-test("home and lobby keep the engine lazy, and two devices can race, rejoin and rematch", async ({
+test("data saver keeps the engine lazy, and two devices can race, rejoin and rematch", async ({
   page: host,
   browser,
   baseURL,
 }) => {
   test.setTimeout(120_000);
   await host.addInitScript(disableWebGL);
+  // The lobby intentionally warms the engine unless the player uses Data Saver.
+  await host.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", { value: { saveData: true } });
+  });
   const engineLoads: string[] = [];
   host.on("request", (request) => {
     if (/\/(?:driver-rig|KartCanvas)-[^/]+\.js$/.test(request.url()))
