@@ -1,5 +1,10 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { kartCpuInput, type KartRaceView, type ServerMessage } from "@kart-party/game";
+import {
+  kartCpuInput,
+  kartTrackCatalogue,
+  type KartRaceView,
+  type ServerMessage,
+} from "@kart-party/game";
 
 // The sustained map-mode race uses its own Chromium launch.
 test.use({ launchOptions: { args: ["--disable-gpu"] } });
@@ -73,7 +78,12 @@ test("home and lobby keep the engine lazy, and two devices can race, rejoin and 
   const health = await host.request.get("/api/health");
   expect(await health.json()).toMatchObject({ ok: true });
   await host.goto("/");
-  await expect(host.getByRole("heading", { name: "6 tracks" })).toBeVisible();
+  await expect(
+    host.getByRole("heading", {
+      name: `${kartTrackCatalogue.length} tracks`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await host.getByRole("link", { name: "Race friends" }).click();
   await host.getByRole("textbox", { name: "Your name" }).fill("Audit host");
   await host.getByRole("button", { name: "Create a room" }).click();
