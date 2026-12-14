@@ -21,5 +21,11 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "build/**/*.test.ts"],
     sequence: { concurrent: false },
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      reporter: ["text", "json-summary", "html"],
+      thresholds: { statements: 71, branches: 64, functions: 65, lines: 72 },
+    },
   },
 });
