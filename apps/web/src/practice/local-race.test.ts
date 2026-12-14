@@ -35,7 +35,6 @@ it("counts down on the grid, then runs the shared race on this device", () => {
   const { result } = renderHook(() => useLocalRace(setup, 1));
   expect(result.current.stage.phase).toBe("grid");
   expect(result.current.race.selfPlayerId).toBe(practicePlayerId);
-  expect(result.current.race.timingMode).toBeUndefined();
   act(() => vi.advanceTimersByTime(3_000));
   expect(result.current.stage.phase).toBe("racing");
   const raceId = result.current.race.raceId;
@@ -113,13 +112,6 @@ it("settles results and records a personal best when the racer finishes", () => 
     useLocalRace({ ...setup, cpu: 0, items: "off" }, 3),
   );
   act(() => vi.advanceTimersByTime(3_000));
-  expect(
-    result.current.onFinish({
-      raceId: result.current.race.raceId,
-      elapsedMs: 10,
-      lapsMs: [10],
-    }).ok,
-  ).toBe(false);
   drive(result);
   expect(result.current.stage.phase).toBe("done");
   expect(result.current.outcome?.results[0]).toMatchObject({

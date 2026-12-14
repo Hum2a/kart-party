@@ -37,7 +37,6 @@ const gas = (sequence: number, raceId = "race-1"): KartInput => ({
 describe("RaceSession", () => {
   it("seeds a shared-clock grid with humans ahead of CPU racers", () => {
     const session = RaceSession.create(setup);
-    expect(session.race.timingMode).toBeUndefined();
     expect(session.race.launchVersion).toBe(1);
     expect(session.race.drivers.map((d) => Boolean(d.cpu))).toEqual([
       false,
@@ -70,62 +69,51 @@ describe("RaceSession", () => {
     expect(Math.hypot(bo!.x - start[1]!.x, bo!.z - start[1]!.z)).toBeLessThan(0.01);
   });
 
-  it("restores a legacy device finish idempotently and honours its grace period", () => {
-    const session = RaceSession.restore({
+  it("strips the legacy device-timed fields from a restored race", () => {
+    // A race saved by an older build: device-timed, with a pose report on a
+    // driver. Restoring it must never revive the client-trusted path.
+    const stored = {
       ...RaceSession.create(setup).race,
       timingMode: "device-v1",
-    });
-    session.tick(40_000);
+    } as ReturnType<typeof RaceSession.create>["race"] & { timingMode: string };
+    (stored.drivers[0] as { reported?: unknown }).reported = { x: 0, z: 0, at: 0 };
+    const session = RaceSession.restore(stored);
+    expect(session.race).not.toHaveProperty("timingMode");
+    expect(session.race.drivers[0]).not.toHaveProperty("reported");
+    expect(session.view("p-aaaaaaaa")).not.toHaveProperty("timingMode");
+    // Inputs carrying a pose, and the old finish-report message, are refused.
     expect(
-      session.finish("p-aaaaaaaa", {
-        raceId: "race-1",
-        elapsedMs: 39_000,
-        lapsMs: [39_000],
-      }),
-    ).toEqual({ ok: true });
+      session.input(
+        "p-aaaaaaaa",
+        { ...gas(1), pose: { at: 0, x: 0, z: 0, heading: 0, vx: 0, vz: 0 } },
+        0,
+      ),
+    ).toBe(false);
     expect(
-      session.finish("p-aaaaaaaa", {
-        raceId: "race-1",
-        elapsedMs: 39_000,
-        lapsMs: [39_000],
-      }),
-    ).toEqual({ ok: true });
+      clientMessageSchema.safeParse({
+        type: "finish",
+        requestId: "f1",
+        report: { raceId: "race-1", elapsedMs: 1000, lapsMs: [1000] },
+      }).success,
+    ).toBe(false);
     expect(
-      session.finish("p-aaaaaaaa", {
-        raceId: "race-1",
-        elapsedMs: 39_500,
-        lapsMs: [39_500],
-      }),
-    ).toMatchObject({ ok: false });
-    expect(
-      session.finish("p-bbbbbbbb", { raceId: "race-1", elapsedMs: 1, lapsMs: [1, 2] }),
-    ).toMatchObject({ ok: false });
-    session.tick(39_000 + finishGraceMs - 100);
-    expect(session.race.ended).toBe(false);
-    session.tick(39_000 + finishGraceMs);
-    expect(session.race.ended).toBe(true);
-    const view = session.view("p-aaaaaaaa");
-    const ada = view.leaderboard.findIndex((row) => row.playerId === "p-aaaaaaaa");
-    const bo = view.leaderboard.findIndex((row) => row.playerId === "p-bbbbbbbb");
-    // A finisher always ranks above a racer who never crossed the line.
-    expect(ada).toBeGreaterThanOrEqual(0);
-    expect(ada).toBeLessThan(bo);
+      clientMessageSchema.safeParse({
+        type: "input",
+        input: {
+          ...gas(1),
+          pose: { at: 0, x: 0, z: 0, heading: 0, vx: 0, vz: 0 },
+        },
+      }).success,
+    ).toBe(false);
   });
 
-  it("records the actual shared-simulation crossing and rejects a device finish", () => {
+  it("records the actual shared-simulation crossing", () => {
     const session = RaceSession.create({
       ...setup,
       trackId: harbourTrackId,
       cpu: 0,
       items: "off",
     });
-    expect(
-      session.finish("p-aaaaaaaa", {
-        raceId: "race-1",
-        elapsedMs: 22_000,
-        lapsMs: [22_000],
-      }),
-    ).toMatchObject({ ok: false });
     let elapsed = 0;
     for (let sequence = 1; elapsed < 100_000 && !session.race.ended; sequence++) {
       for (const driver of session.race.drivers) {

@@ -8,7 +8,6 @@ import {
   raceResults,
   countdownMs,
   type DriverStyle,
-  type KartFinish,
   type KartGhost,
   type KartInput,
   type KartLaps,
@@ -295,15 +294,6 @@ export function useLocalRace(setup: PracticeSetup, run: number) {
           session.input(practicePlayerId, input, elapsed());
       },
       [phase, paused, session, elapsed],
-    ),
-    onFinish: useCallback(
-      (report: KartFinish) => {
-        const result = session.finish(practicePlayerId, report);
-        publish();
-        if (result.ok && session.race.ended) settle(report.lapsMs);
-        return result;
-      },
-      [session, settle, publish],
     ),
     useItem: useCallback(
       (raceId: string) => {

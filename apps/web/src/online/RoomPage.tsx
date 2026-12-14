@@ -252,7 +252,6 @@ function Room({
   const actions = useMemo<RaceActions>(
     () => ({
       input: (input) => room.api.sendInput(input),
-      finish: (report) => room.api.request({ type: "finish", report }),
       item: (raceId) => room.api.request({ type: "item", raceId }),
       recover: (raceId) => room.api.request({ type: "recover", raceId }),
     }),

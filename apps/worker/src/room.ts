@@ -167,10 +167,26 @@ export class KartRoom extends DurableObject<Env> {
         player,
       ]),
     );
-    const race = kv.get<KartRace>("race");
+    const stored = kv.get<KartRace & { timingMode?: string }>("race");
+    // A race saved by an older build could be device-timed. That path is
+    // removed, so such a race never resumes: the room returns to its lobby
+    // below and old clients must reload. Rooms idle for six hours are wiped
+    // anyway, so this only catches a race saved moments before the update.
+    const race = stored?.timingMode === "device-v1" ? undefined : stored;
     this.session = race ? RaceSession.restore(race) : undefined;
     const meta = this.meta;
     if (!meta) return;
+    if (stored && !race && meta.phase !== "lobby") {
+      meta.phase = "lobby";
+      meta.goAt = undefined;
+      meta.raceId = undefined;
+      this.ctx.storage.transactionSync(() => {
+        this.saveRace();
+        this.saveMeta();
+      });
+      await this.scheduleBetweenRaces(Date.now());
+      return;
+    }
     if (meta.phase !== "countdown" && meta.phase !== "racing") {
       if ((await this.ctx.storage.getAlarm()) === null) {
         const now = Date.now();
@@ -436,16 +452,6 @@ export class KartRoom extends DurableObject<Env> {
             ? this.session.retire(playerId, message.raceId, this.session.race.elapsedMs)
             : this.raceAction(now, (session, elapsed) =>
                 session.retire(playerId, message.raceId, elapsed),
-              ),
-        );
-      case "finish":
-        return this.ack(
-          ws,
-          message.requestId,
-          this.meta!.phase === "results" && this.session
-            ? this.session.finish(playerId, message.report)
-            : this.raceAction(now, (session) =>
-                session.finish(playerId, message.report),
               ),
         );
       case "item":

@@ -10,9 +10,9 @@ import {
 /** Re-send held controls so the room keeps them fresh. */
 const heartbeatMs = 100;
 /**
- * At most one control message per heartbeat. The phone drives its own kart in
- * device-v1 races, so a faster stream only changes how quickly other guests
- * see a turn, and eighty phones steering at ~18 Hz backed up the room (local
+ * At most one control message per heartbeat. A faster stream only changes
+ * how quickly the room sees a turn, and eighty phones steering at ~18 Hz
+ * backed up the room (local
  * load test, 19 November 2026). The 10 ms slack stops timer jitter skipping a
  * heartbeat; it stays well above the room's kartInputGapMs rule.
  */

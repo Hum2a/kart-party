@@ -550,11 +550,10 @@ function PracticeRace({
   const actions = useMemo<RaceActions>(
     () => ({
       input: local.onInput,
-      finish: local.onFinish,
       item: local.useItem,
       recover: local.recover,
     }),
-    [local.onInput, local.onFinish, local.useItem, local.recover],
+    [local.onInput, local.useItem, local.recover],
   );
   const drivers = useMemo(
     () =>
