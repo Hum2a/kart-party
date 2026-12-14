@@ -23,7 +23,7 @@ const faqs: [string, string][] = [
   ],
   [
     "Where is my data stored?",
-    "Names, settings, best times and ghosts stay on your device. Rooms only keep what a race needs while it runs.",
+    "Names, settings, best times and ghosts stay on your device. Rooms only keep what a race needs while it runs. The Privacy page (linked from the home page footer) says exactly what is stored and how to clear it.",
   ],
   [
     "The controls feel wrong. Help?",
