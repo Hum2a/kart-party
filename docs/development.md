@@ -78,3 +78,25 @@ read it from the build. The steps, including the in-app notes and the tag, are
 in [CONTRIBUTING.md](../CONTRIBUTING.md#release-a-version). Also add the version
 to [CHANGELOG.md](../CHANGELOG.md). `npm run deploy` is for the owner; see
 [Deployment](deployment.md).
+
+## Test coverage
+
+Run `npm run coverage` from the repository root, or `npm run coverage -w @kart-party/worker`
+to check one workspace. The existing Checks job runs the same unit test suites with coverage
+enabled. The console prints the per-file results; each workspace also writes
+`coverage/index.html` and `coverage/coverage-summary.json` locally. These output folders are
+ignored by Git.
+
+The game and web run V8 coverage. The Worker uses
+[Istanbul because the Cloudflare Workers test runtime does not support native V8 coverage](https://developers.cloudflare.com/workers/testing/vitest-integration/known-issues/#coverage).
+That lets the real Worker and Durable Object tests run in the same test runtime as before.
+
+Coverage floors are per workspace, across implementation source, not targets for every
+file. They start just below the baseline; raise them as tests improve rather than lowering them
+to hide a regression.
+
+| Workspace | Measured statements / branches / functions / lines | Minimum statements / branches / functions / lines |
+| --------- | -------------------------------------------------- | ------------------------------------------------- |
+| Game      | 91.53 / 84.34 / 89.61 / 92.67%                     | 91 / 83 / 89 / 92%                                |
+| Web       | 71.86 / 65.17 / 66.01 / 72.90%                     | 71 / 64 / 65 / 72%                                |
+| Worker    | 85.73 / 77.94 / 88.65 / 89.31%                     | 85 / 77 / 88 / 88%                                |
