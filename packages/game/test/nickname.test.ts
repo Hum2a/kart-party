@@ -20,6 +20,9 @@ describe("nickname safety", () => {
       "ADMIN",
       "xXofficialXx",
       "fuuuck",
+      "arsehole",
+      "motherfucker",
+      "gr00mer",
     ])
       expect(checkNickname(name).ok, name).toBe(false);
   });

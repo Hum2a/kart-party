@@ -97,6 +97,25 @@ export const kartEmotes = [
 export const kartEmoteSchema = z.enum(kartEmotes);
 export type KartEmote = z.infer<typeof kartEmoteSchema>;
 
+/**
+ * Preset quick-chat phrases (#103, moderation decision #120). There is no
+ * free-text chat: these fixed, cosy phrases are the whole vocabulary, so
+ * nothing a stranger sends can be abusive.
+ */
+export const kartPhrases = {
+  "good-race": "Good race!",
+  "nice-drift": "Nice drift!",
+  "well-driven": "Well driven!",
+  "so-close": "So close!",
+  rematch: "Rematch?",
+  "one-more": "One more lap?",
+  "good-luck": "Good luck!",
+  thanks: "Thanks for racing!",
+} as const;
+export type KartPhrase = keyof typeof kartPhrases;
+export const kartPhraseIds = Object.keys(kartPhrases) as KartPhrase[];
+export const kartPhraseSchema = z.enum(kartPhraseIds);
+
 /** What a public room shows on the quick-play list. No names: just the room. */
 export const publicRoomSchema = z
   .object({
@@ -232,6 +251,8 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("kick"), requestId, playerId: playerIdSchema }).strict(),
   z.object({ type: z.literal("host"), requestId, playerId: playerIdSchema }).strict(),
   z.object({ type: z.literal("emote"), emote: kartEmoteSchema }).strict(),
+  z.object({ type: z.literal("phrase"), phrase: kartPhraseSchema }).strict(),
+  z.object({ type: z.literal("report"), requestId, playerId: playerIdSchema }).strict(),
   z.object({ type: z.literal("lobby"), requestId }).strict(),
   z.object({ type: z.literal("end-cup"), requestId }).strict(),
   z
@@ -291,6 +312,14 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
       id: z.number().int().nonnegative(),
       playerId: playerIdSchema,
       emote: kartEmoteSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("phrase"),
+      id: z.number().int().nonnegative(),
+      playerId: playerIdSchema,
+      phrase: kartPhraseSchema,
     })
     .strict(),
   z

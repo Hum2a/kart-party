@@ -9,6 +9,8 @@ import {
   nicknameSchema,
   roomCodeSchema,
   type KartEmote,
+  type KartPhrase,
+  type RoomPlayer,
   type LobbyDriver,
   type RoomSettings,
   type RoomView,
@@ -32,7 +34,8 @@ import { podiumFromTable, podiumPlaces } from "../kart/podium";
 import { preloadKartCanvas } from "../kart/KartDriverView";
 import type { RaceStage } from "../kart/race-stage";
 import { AccessControls, InvitePanel, PlayerRow } from "./lobby-parts";
-import { EmoteBar, EmoteFeed } from "./emotes";
+import { EmoteBar, EmoteFeed, PhraseBar, PhraseFeed } from "./emotes";
+import { isMuted, readMutedNames, toggleMuted, writeMutedNames } from "./muted";
 import { serverTime } from "../live/server-clock";
 import {
   saveDriver,
@@ -203,6 +206,30 @@ function Room({
   const room = useRoom(code, identity);
   const [initialMap, setInitialMap] = useState(false);
   const [muteReactions, setMuteReactions] = useState(false);
+  const [mutedNames, setMutedNames] = useState<string[]>(() => readMutedNames());
+  const toggleMute = useCallback((player: RoomPlayer) => {
+    setMutedNames((current) => {
+      const next = toggleMuted(current, player.name);
+      writeMutedNames(next);
+      return next;
+    });
+  }, []);
+  const reportPlayer = useCallback(
+    async (player: RoomPlayer): Promise<string> => {
+      // Reporting also mutes them here, whatever the room answers (#120).
+      setMutedNames((current) => {
+        if (isMuted(current, player.name)) return current;
+        const next = toggleMuted(current, player.name);
+        writeMutedNames(next);
+        return next;
+      });
+      const ack = await room.api.request({ type: "report", playerId: player.playerId });
+      return ack.ok
+        ? `Thanks — ${player.name} has been flagged and muted for you.`
+        : (ack.message ?? "Could not send that report, but they are muted for you.");
+    },
+    [room.api],
+  );
   const prepareRace = useCallback(async () => {
     setInitialMap(!(await preloadKartCanvas()));
   }, []);
@@ -301,7 +328,26 @@ function Room({
     <>
       <ConnectionBanner status={room.status} />
       {muteReactions ? null : (
-        <EmoteFeed emotes={room.emotes} names={names} selfId={view.selfId} />
+        <>
+          <EmoteFeed
+            emotes={room.emotes.filter(
+              (item) =>
+                item.playerId === view.selfId ||
+                !isMuted(mutedNames, names.get(item.playerId)),
+            )}
+            names={names}
+            selfId={view.selfId}
+          />
+          <PhraseFeed
+            phrases={room.phrases.filter(
+              (item) =>
+                item.playerId === view.selfId ||
+                !isMuted(mutedNames, names.get(item.playerId)),
+            )}
+            names={names}
+            selfId={view.selfId}
+          />
+        </>
       )}
       <AnimatePresence mode="wait" initial={false}>
         {racing && stage ? (
@@ -350,6 +396,7 @@ function Room({
             {!driving ? (
               <div className="mx-auto max-w-4xl px-4 pb-10">
                 <EmoteBar onSend={room.api.emote} disabled={!connected} />
+                <PhraseBar onSend={room.api.phrase} disabled={!connected} />
                 <ReactionMute muted={muteReactions} onChange={setMuteReactions} />
                 <LinkButton to="/play" variant="secondary">
                   Leave room
@@ -369,6 +416,10 @@ function Room({
               view={view}
               request={room.api.request}
               onEmote={room.api.emote}
+              onPhrase={room.api.phrase}
+              mutedNames={mutedNames}
+              onToggleMute={toggleMute}
+              onReport={reportPlayer}
               connected={connected}
               prepareRace={prepareRace}
               muteReactions={muteReactions}
@@ -480,6 +531,10 @@ function Lobby({
   view,
   request,
   onEmote,
+  onPhrase,
+  mutedNames,
+  onToggleMute,
+  onReport,
   connected,
   prepareRace,
   muteReactions,
@@ -488,6 +543,10 @@ function Lobby({
   view: RoomView;
   request: Request;
   onEmote: (emote: KartEmote) => void;
+  onPhrase: (phrase: KartPhrase) => void;
+  mutedNames: string[];
+  onToggleMute: (player: RoomPlayer) => void;
+  onReport: (player: RoomPlayer) => Promise<string>;
   connected: boolean;
   prepareRace: () => Promise<void>;
   muteReactions: boolean;
@@ -607,6 +666,11 @@ function Lobby({
                 view={view}
                 request={request}
                 onNotice={setNotice}
+                muted={isMuted(mutedNames, player.name)}
+                onToggleMute={onToggleMute}
+                onReport={(target) => {
+                  void onReport(target).then(setNotice);
+                }}
               />
             ))}
           </AnimatePresence>
@@ -638,6 +702,7 @@ function Lobby({
           </Button>
         ) : null}
         <EmoteBar onSend={onEmote} disabled={!connected} />
+        <PhraseBar onSend={onPhrase} disabled={!connected} />
         <ReactionMute muted={muteReactions} onChange={onMuteReactions} />
         <AccessControls view={view} request={request} onNotice={setNotice} />
       </section>

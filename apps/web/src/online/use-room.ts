@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { KartEmote, KartRaceView, RoomView } from "@kart-party/game";
+import type { KartEmote, KartPhrase, KartRaceView, RoomView } from "@kart-party/game";
 import type { Identity } from "../live/identity";
 import {
   openRoomSocket,
   type ConnectionStatus,
   type EmoteEvent,
+  type PhraseEvent,
   type RoomSocket,
 } from "../live/room-socket";
 
@@ -28,6 +29,7 @@ export function useRoom(code: string, identity: Identity | null) {
   const [state, setState] = useState<RoomState>({ status: "connecting" });
   const [race, setRace] = useState<KartRaceView | undefined>();
   const [emotes, setEmotes] = useState<EmoteEvent[]>([]);
+  const [phrases, setPhrases] = useState<PhraseEvent[]>([]);
   const socket = useRef<RoomSocket | undefined>(undefined);
   const name = identity?.name;
   const driver = identity?.driver;
@@ -63,6 +65,15 @@ export function useRoom(code: string, identity: Identity | null) {
           timers.add(timer);
           return;
         }
+        case "phrase": {
+          setPhrases((shown) => [...shown, event.phrase].slice(-maxShownEmotes));
+          const timer = setTimeout(() => {
+            timers.delete(timer);
+            setPhrases((shown) => shown.filter((item) => item.id !== event.phrase.id));
+          }, emoteShowMs);
+          timers.add(timer);
+          return;
+        }
       }
     });
     socket.current = opened;
@@ -81,6 +92,7 @@ export function useRoom(code: string, identity: Identity | null) {
       sendInput: (input: Parameters<RoomSocket["sendInput"]>[0]) =>
         socket.current?.sendInput(input),
       emote: (emote: KartEmote) => socket.current?.emote(emote),
+      phrase: (phrase: KartPhrase) => socket.current?.phrase(phrase),
     }),
     [],
   );
@@ -88,6 +100,7 @@ export function useRoom(code: string, identity: Identity | null) {
     ...state,
     race: state.room?.phase === "lobby" ? undefined : race,
     emotes,
+    phrases,
     api,
   };
 }

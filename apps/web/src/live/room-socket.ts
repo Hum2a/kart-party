@@ -3,6 +3,7 @@ import {
   serverMessageSchema,
   type ClientMessage,
   type KartEmote,
+  type KartPhrase,
   type KartInput,
   type KartRaceView,
   type RoomView,
@@ -22,12 +23,14 @@ export type ConnectionStatus =
   | "incompatible"
   | "replaced";
 export type EmoteEvent = { id: number; playerId: string; emote: KartEmote };
+export type PhraseEvent = { id: number; playerId: string; phrase: KartPhrase };
 export type RoomEvent =
   | { kind: "status"; status: ConnectionStatus; message?: string }
   | { kind: "welcome"; playerId: string }
   | { kind: "room"; room: RoomView }
   | { kind: "race"; race: KartRaceView }
-  | { kind: "emote"; emote: EmoteEvent };
+  | { kind: "emote"; emote: EmoteEvent }
+  | { kind: "phrase"; phrase: PhraseEvent };
 export type Ack = { ok: boolean; message?: string; retryable?: boolean };
 
 /** Full jitter, capped: a room's worth of phones must not reconnect in step. */
@@ -45,7 +48,11 @@ const versionMessage =
 
 type Requestable = Exclude<
   ClientMessage,
-  { type: "hello" } | { type: "input" } | { type: "ping" } | { type: "emote" }
+  | { type: "hello" }
+  | { type: "input" }
+  | { type: "ping" }
+  | { type: "emote" }
+  | { type: "phrase" }
 >;
 /** Close codes after which the room will not take this socket back. */
 const finalCloses: Partial<Record<number, [ConnectionStatus, string]>> = {
@@ -199,6 +206,16 @@ export function openRoomSocket(
             emote: { id: message.id, playerId: message.playerId, emote: message.emote },
           });
           return;
+        case "phrase":
+          listener({
+            kind: "phrase",
+            phrase: {
+              id: message.id,
+              playerId: message.playerId,
+              phrase: message.phrase,
+            },
+          });
+          return;
         case "ack": {
           const entry = pending.get(message.requestId);
           if (!entry) return;
@@ -270,6 +287,9 @@ export function openRoomSocket(
     /** Fire and forget: a reaction that misses a dropped socket is not retried. */
     emote(emote: KartEmote) {
       raw({ type: "emote", emote });
+    },
+    phrase(phrase: KartPhrase) {
+      raw({ type: "phrase", phrase });
     },
     sendInput(input: KartInput) {
       if (socket && socket.bufferedAmount >= maxBufferedBytes) return;

@@ -2,9 +2,9 @@
  * Nickname safety for rooms with strangers (#9).
  *
  * The list is deliberately small and maintainable: it covers common slurs and
- * strong profanity, plus impersonation of the game itself. Humza sets the
- * final tone in the moderation decision; until then the copy stays polite and
- * the list stays conservative. See docs/nickname-policy.md.
+ * strong profanity, plus impersonation of the game itself. Per the moderation
+ * decision (#120) the blocklist is strong, public rooms are on by default,
+ * and there is no free-text chat. See docs/nickname-policy.md.
  */
 const blockedWords = [
   "admin",
@@ -35,6 +35,19 @@ const blockedWords = [
   "pedo",
   "nazi",
   "hitler",
+  "motherfucker",
+  "arsehole",
+  "tosser",
+  "prick",
+  "knobhead",
+  "nonce",
+  "chink",
+  "paki",
+  "kike",
+  "tranny",
+  "shemale",
+  "molest",
+  "groomer",
 ] as const;
 
 /** Zero-width, bidi and other invisible formatting characters. */

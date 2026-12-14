@@ -27,6 +27,7 @@ import {
   type DriverStyle,
   type GrandPrixState,
   type KartEmote,
+  type KartPhrase,
   type KartBody,
   type KartPaint,
   type KartRace,
@@ -316,17 +317,25 @@ export class KartRoom extends DurableObject<Env> {
     const limit =
       message.type === "input"
         ? inputRateLimit
-        : message.type === "emote"
+        : message.type === "emote" || message.type === "phrase"
           ? emoteRateLimit
           : commandRateLimit;
     const bucket =
-      message.type === "input" ? "i" : message.type === "emote" ? "e" : "c";
+      message.type === "input"
+        ? "i"
+        : message.type === "emote" || message.type === "phrase"
+          ? "e"
+          : "c";
     const key = `${bucket}:${playerId ?? "anon"}:${message.type === "hello" ? "hello" : ""}`;
     const taken = takeToken(this.buckets.get(key), limit, now);
     if (this.buckets.size > 200) this.buckets.clear();
     this.buckets.set(key, taken.bucket);
     if (!taken.allowed) {
-      if (message.type !== "input" && message.type !== "emote")
+      if (
+        message.type !== "input" &&
+        message.type !== "emote" &&
+        message.type !== "phrase"
+      )
         this.send(ws, {
           type: "error",
           code: "rate-limited",
@@ -406,6 +415,15 @@ export class KartRoom extends DurableObject<Env> {
       case "emote":
         this.emote(playerId, message.emote);
         return;
+      case "phrase":
+        this.phrase(playerId, message.phrase);
+        return;
+      case "report":
+        return this.ack(
+          ws,
+          message.requestId,
+          this.report(playerId, message.playerId, now),
+        );
       case "lobby":
         return this.ack(ws, message.requestId, this.backToLobby(playerId));
       case "end-cup":
@@ -760,6 +778,43 @@ export class KartRoom extends DurableObject<Env> {
     const id = this.emotes++;
     for (const socket of this.sockets())
       if (socket.playerId) this.send(socket.ws, { type: "emote", id, playerId, emote });
+  }
+
+  /** Preset phrases (#103): fixed vocabulary, passed on like emotes. */
+  private phrase(playerId: string, phrase: KartPhrase) {
+    const id = this.emotes++;
+    for (const socket of this.sockets())
+      if (socket.playerId)
+        this.send(socket.ws, { type: "phrase", id, playerId, phrase });
+  }
+
+  /**
+   * A report (#103) stores a minimal, anonymous note — room code, time and
+   * the reported player id, never who reported — short-term in the room
+   * itself, so it disappears with the room's idle wipe. Deduplication is
+   * in memory only, for the same reason.
+   */
+  private reportedBy = new Set<string>();
+  private report(reporterId: string, playerId: string, now: number) {
+    if (playerId === reporterId)
+      return { ok: false as const, message: "You cannot report yourself." };
+    if (!this.players.has(playerId))
+      return { ok: false as const, message: "That racer is not in this room." };
+    const dedupe = `${reporterId}:${playerId}`;
+    if (!this.reportedBy.has(dedupe)) {
+      this.reportedBy.add(dedupe);
+      type ReportNote = { code: string; at: number; playerId: string };
+      const notes = (this.ctx.storage.kv.get<ReportNote[]>("reports") ?? []).filter(
+        (note) => now - note.at < idleRoomMs,
+      );
+      notes.push({ code: this.meta!.code, at: now, playerId });
+      try {
+        this.ctx.storage.kv.put("reports", notes.slice(-50));
+      } catch {
+        // Quota: the report is dropped; the reporter's local mute still applies.
+      }
+    }
+    return { ok: true as const };
   }
 
   private changeDriver(
