@@ -24,7 +24,13 @@ import {
   steerFromTravel,
 } from "./steering";
 import type { KartLookPreset } from "@kart-party/game";
-import kartCss from "./kart.css?raw";
+import kartBaseCss from "./kart-base.css?raw";
+import kartViewsCss from "./kart-views.css?raw";
+import kartRaceLayoutCss from "./kart-race-layout.css?raw";
+import kartOverlaysCss from "./kart-overlays.css?raw";
+
+// kart.css only @imports these parts, in this cascade order.
+const kartCss = kartBaseCss + kartViewsCss + kartRaceLayoutCss + kartOverlaysCss;
 import raceHudCss from "./race-hud.css?raw";
 import { useEffect } from "react";
 vi.mock("./KartCanvas", () => ({

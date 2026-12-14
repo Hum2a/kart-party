@@ -1,0 +1,459 @@
+/* Canvas, driver view, spectator map and leaderboard. */
+.kart-canvas-root,
+.kart-canvas-mount {
+  width: 100%;
+  height: 100%;
+}
+.kart-canvas-mount {
+  display: grid;
+  place-content: center;
+}
+.kart-canvas-mount:has(canvas) {
+  display: block;
+}
+.kart-canvas-recovery {
+  position: absolute;
+  inset: 20% 10%;
+  padding: 1rem;
+  background: var(--background);
+  color: var(--foreground);
+  border-radius: var(--radius-panel);
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+}
+.kart-canvas-recovery button,
+.kart-canvas-mount > button {
+  min-height: 44px;
+  border: 1px solid var(--accent);
+  padding: 0.7rem;
+  border-radius: var(--radius-control);
+  transition: background 0.16s ease;
+}
+
+.kart-phone:not(:has(.kart-finish-card)) {
+  gap: 0.65rem;
+}
+.kart-phone:not(:has(.kart-finish-card)) .kart-phone-hud svg {
+  max-height: 96px;
+}
+
+/* Phones own the driving experience; the projector is a whole-room broadcast. */
+.kart-phone-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.kart-phone-heading .phone-prompt {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+.kart-phone-heading .kart-eyebrow {
+  font-size: 0.65rem;
+  order: 1;
+}
+.kart-phone > p[role="status"] {
+  font-size: 0.8rem;
+}
+.kart-phone .kart-phone-hud {
+  display: block;
+}
+.kart-phone-hud > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.8rem;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+.kart-driver-view {
+  position: relative;
+  min-width: 0;
+}
+.kart-driver-viewport {
+  position: relative;
+  height: clamp(150px, 23dvh, 230px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--background);
+}
+.kart-driver-map {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    width 160ms ease,
+    height 160ms ease;
+}
+.kart-driver-viewport[data-view="chase"] .kart-driver-map {
+  inset: auto 0.5rem 0.5rem auto;
+  width: min(7rem, 30%);
+  height: min(7rem, calc(100% - 4.5rem));
+  z-index: 2;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--background);
+  opacity: 0;
+}
+.kart-driver-viewport[data-view="chase"][data-inset="true"] .kart-driver-map {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kart-driver-map {
+    transition: opacity 100ms ease;
+  }
+}
+.kart-view-preferences {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.kart-inset-toggle {
+  min-height: 44px;
+  padding: 0.35rem 0.65rem;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  transition:
+    color 160ms ease,
+    background 160ms ease;
+}
+.kart-inset-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kart-inset-toggle:hover {
+  color: var(--accent);
+}
+.kart-driver-map svg {
+  width: 100%;
+  height: 100%;
+}
+.kart-driver-viewport .kart-canvas-root {
+  position: relative;
+}
+.kart-driver-viewport .kart-canvas-root:has(.kart-canvas-recovery) canvas {
+  visibility: hidden;
+}
+.kart-driver-viewport .kart-canvas-mount:not(:has(canvas)) {
+  position: relative;
+  align-content: end;
+  font-size: 0.75rem;
+  padding: 0.5rem;
+}
+.kart-driver-viewport .kart-canvas-mount > p {
+  background: var(--background);
+  padding: 0.4rem;
+}
+.kart-driver-loading {
+  position: relative;
+  background: var(--background);
+  font-size: 0.8rem;
+  padding: 0.5rem;
+}
+.kart-start-preview {
+  position: relative;
+  isolation: isolate;
+}
+.kart-start-preview .kart-countdown {
+  position: absolute;
+  z-index: 2;
+}
+.kart-start-preview .kart-countdown span {
+  font-size: 4rem;
+}
+.kart-view-toggle {
+  min-height: 44px;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  color: var(--muted);
+  transition: color 0.18s ease;
+}
+.kart-view-toggle:hover,
+.kart-view-toggle:focus-visible {
+  color: var(--accent);
+}
+.kart-view-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kart-phone .kart-controller {
+  min-height: 144px;
+}
+.kart-phone .kart-pedal {
+  min-height: 52px;
+}
+.kart-phone .kart-pedal-gas {
+  min-height: 76px;
+}
+.kart-phone .kart-steering {
+  gap: 0.4rem;
+}
+.kart-phone .kart-thumb-pad {
+  min-height: 100px;
+  max-height: 132px;
+}
+.kart-phone .kart-telemetry {
+  gap: 0.25rem;
+}
+.kart-phone .kart-driving-state {
+  font-size: 0.8rem;
+}
+.kart-phone .kart-telemetry-labels {
+  font-size: 0.65rem;
+}
+.question-experience[data-kind="kart"] {
+  gap: 0.5rem;
+}
+.question-experience[data-kind="kart"] .question-direction {
+  min-height: 2rem;
+  padding-block: 0.25rem;
+  font-size: 0.8rem;
+}
+.kart-stage-layout {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.kart-spectator-viewport {
+  aspect-ratio: 1;
+  max-height: 55vh;
+  background: radial-gradient(ellipse at center, var(--surface), var(--background) 75%);
+}
+.kart-broadcast-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.kart-map-orbit {
+  fill: none;
+  stroke: var(--line);
+  stroke-dasharray: 0.5 2;
+  stroke-width: 0.3;
+}
+.kart-map-kerb {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2;
+}
+.kart-map-centreline {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 0.25;
+  stroke-dasharray: 1.5 2;
+}
+.kart-map-checkpoint {
+  stroke: var(--line);
+  stroke-width: 0.3;
+}
+.kart-map-finish {
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+  stroke-dasharray: 1 1;
+}
+.kart-map-wordmark {
+  fill: var(--accent);
+  text-anchor: middle;
+  font-size: 20px;
+  font-weight: 900;
+}
+.kart-map-caption {
+  fill: var(--muted);
+  text-anchor: middle;
+  font-size: 2.2px;
+  letter-spacing: 0.6px;
+}
+.kart-map-sector {
+  fill: var(--muted);
+  text-anchor: middle;
+  font-size: 2.5px;
+}
+.kart-map-dot {
+  fill: var(--accent);
+  stroke: var(--foreground);
+  stroke-width: 0.3;
+}
+.kart-map-dot[data-finished="true"] {
+  fill: var(--highlight);
+}
+.kart-map-leader-ring {
+  fill: none;
+  stroke: var(--highlight);
+  stroke-width: 0.35;
+}
+.kart-map-number {
+  fill: var(--foreground);
+  stroke: var(--background);
+  stroke-width: 0.8px;
+  paint-order: stroke;
+  text-anchor: middle;
+  font-size: 4px;
+  font-weight: 900;
+}
+.kart-map-summary {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+.kart-map-summary strong {
+  font-size: clamp(2rem, 4vw, 4rem);
+  color: var(--highlight);
+}
+.kart-map-summary span {
+  font-size: clamp(1rem, 1.5vw, 2rem);
+}
+.kart-leaderboard {
+  min-width: 0;
+}
+.kart-leaderboard h3 {
+  font-size: clamp(1.4rem, 2.2vw, 2.7rem);
+}
+.kart-leaderboard li {
+  grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  padding-bottom: 0.35rem;
+  font-size: clamp(1rem, 1.65vw, 2rem);
+}
+.kart-leaderboard li strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kart-leaderboard li small {
+  color: var(--muted);
+  font-size: 0.65em;
+}
+.kart-leaderboard li > span.kart-board-result {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 0.7em;
+}
+.kart-leaderboard p {
+  font-size: clamp(0.85rem, 1.1vw, 1.4rem);
+}
+.kart-leaderboard ol {
+  gap: 0.35rem;
+  margin-block: 0.65rem;
+}
+.kart-field-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.kart-field-heading h4 {
+  font-size: clamp(0.9rem, 1.2vw, 1.5rem);
+  color: var(--muted);
+}
+.kart-field-heading button {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+.kart-field-heading button:hover {
+  background: var(--surface);
+  color: var(--accent);
+}
+.kart-field-heading button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 700px) {
+  .kart-stage-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kart-leaderboard {
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .kart-phone {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 0.9fr);
+    gap: 0.4rem 0.8rem;
+  }
+  .kart-phone > .kart-phone-heading,
+  .kart-phone > p,
+  .kart-phone .kart-phone-hud,
+  .kart-phone > .kart-driver-view,
+  .kart-phone .kart-telemetry {
+    grid-column: 1;
+  }
+  .kart-phone .kart-controller-shell {
+    grid-column: 2;
+    grid-row: 1 / 8;
+    align-self: center;
+  }
+  .kart-driver-viewport {
+    height: 160px;
+  }
+}
+
+.stage-safe:has(.kart-stage) .stage-presentation {
+  padding-bottom: 0;
+  gap: 0.75rem;
+}
+.kart-leaderboard li {
+  padding-bottom: 0.2rem;
+}
+.kart-leaderboard ol {
+  gap: 0.2rem;
+  margin-block: 0.4rem;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .kart-phone .kart-controller-shell {
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+}
+
+.kart-driver-view .kart-view-toggle {
+  position: absolute;
+  z-index: 4;
+  top: 0.4rem;
+  right: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding-inline: 0.65rem;
+  color: var(--foreground);
+  background: var(--surface);
+  text-decoration: none;
+  font-size: 0.7rem;
+}
+
+.kart-power-control {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.kart-power-control p {
+  margin: 0;
+  font-size: 0.75rem;
+  flex: 1 1 10rem;
+}
+.kart-stage-view {
+  position: relative;
+  min-width: 0;
+}
+.kart-stage-3d {
+  position: absolute;
+  inset: 0;
+}
+
