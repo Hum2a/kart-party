@@ -39,20 +39,44 @@ import {
   PracticeSetupForm,
   QuickPractice,
   dailyPlan,
+  lastPracticePlan,
   quickPlan,
   type PracticePlan,
 } from "./practice-setup";
 
+function initialPracticePlan(search: URLSearchParams): PracticePlan | null {
+  if (search.get("quick") === "1" && search.get("go") === "1") return quickPlan();
+  if (search.get("daily") && search.get("go") === "1")
+    return dailyPlan(search.get("daily")!);
+  if (search.get("resume") === "1") return lastPracticePlan();
+  return null;
+}
+
 export function PracticePage() {
   usePreloadRaceChunk();
   const [search, setSearch] = useSearchParams();
-  const [plan, setPlan] = useState<PracticePlan | null>(null);
   const [savedCup, setSavedCup] = useState(readSavedCup);
+  const [initial] = useState(() => initialPracticePlan(search));
+  const [plan, setPlan] = useState<PracticePlan | null>(() => initial);
   const [cupNotice, setCupNotice] = useState("");
   const [run, setRun] = useState(0);
-  const [grandPrix, setGrandPrix] = useState<GrandPrixState | null>(null);
+  const [grandPrix, setGrandPrix] = useState<GrandPrixState | null>(() => {
+    if (!initial || initial.mode !== "grandPrix") return null;
+    if (
+      savedCup.status === "ready" &&
+      !grandPrixDone(savedCup.value.cup) &&
+      savedCup.value.cup.cupId === initial.cupId
+    ) {
+      return savedCup.value.cup;
+    }
+    return { cupId: initial.cupId, races: [] };
+  });
   // The track is fixed when a race starts, so the table updating cannot change it.
-  const [trackId, setTrackId] = useState<KartTrackId>(kartTrackId);
+  const [trackId, setTrackId] = useState<KartTrackId>(() =>
+    grandPrix
+      ? (grandPrixNextTrack(grandPrix) ?? initial!.setup.trackId)
+      : (initial?.setup.trackId ?? kartTrackId),
+  );
   const begin = (next: GrandPrixState | null, fallback: KartTrackId) => {
     setGrandPrix(next);
     setTrackId(next ? (grandPrixNextTrack(next) ?? fallback) : fallback);
@@ -132,7 +156,13 @@ export function PracticePage() {
       onNext={() => begin(grandPrix, plan.setup.trackId)}
       onChange={() => {
         setPlan(null);
-        if (search.has("quick")) setSearch({}, { replace: true });
+        if (
+          search.has("quick") ||
+          search.has("daily") ||
+          search.has("resume") ||
+          search.has("go")
+        )
+          setSearch({}, { replace: true });
       }}
     />
   );

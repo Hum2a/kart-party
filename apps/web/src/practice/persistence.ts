@@ -3,6 +3,7 @@ import {
   driverStyleSchema,
   kartCup,
   kartTrackId,
+  kartTrackName,
   nicknameSchema,
   raceResultSchema,
   roomSettingsSchema,
@@ -15,12 +16,15 @@ import type { RaceRules } from "../race/RaceOptions";
 import type { PracticeSetup } from "./local-race";
 import type { PracticeMode } from "./records";
 
-type PracticeDraft = {
+export type PracticeDraft = {
   trackId: KartTrackId;
   cupId: KartCupId;
   rules: RaceRules;
   showGhost: boolean;
   showSplits: boolean;
+};
+export type LastPracticeSetup = PracticeDraft & {
+  mode: PracticeMode;
 };
 type PracticePreferences = {
   mode: PracticeMode;
@@ -32,6 +36,7 @@ type CupSave =
 
 export const practiceModes = ["race", "timeTrial", "grandPrix"] as const;
 const preferencesKey = "kart-party:practice-preferences";
+const lastSetupKey = "kart-party:last-setup";
 const cupKey = "kart-party:practice-cup";
 const version = 1;
 const defaultRules: RaceRules = {
@@ -132,6 +137,48 @@ export function readPracticePreferences(): PracticePreferences {
 
 export function writePracticePreferences(preferences: PracticePreferences) {
   write(preferencesKey, { version, ...preferences });
+}
+
+export function readLastPracticeSetup(): LastPracticeSetup | null {
+  try {
+    const saved = object(read(lastSetupKey));
+    if (saved.version !== version) return null;
+    const mode = practiceModes.find((item) => item === saved.mode);
+    if (!mode) return null;
+    const parsed = settingsFrom(
+      saved,
+      saved.rules,
+      mode === "grandPrix" ? mode : "race",
+    );
+    if (!parsed.success) return null;
+    const { trackId, cupId, mode: _, ...rules } = parsed.data;
+    return {
+      mode,
+      trackId,
+      cupId,
+      rules,
+      showGhost: saved.showGhost !== false,
+      showSplits: saved.showSplits !== false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function formatLastSetupSummary(setup: LastPracticeSetup): string {
+  const target =
+    setup.mode === "grandPrix"
+      ? `${kartCup(setup.cupId).name} Grand Prix`
+      : `${setup.mode === "timeTrial" ? "Time Trial" : "Single race"} · ${kartTrackName(setup.trackId)}`;
+  return `${target} · ${setup.rules.laps} ${setup.rules.laps === 1 ? "lap" : "laps"} · ${setup.rules.speedClass}cc`;
+}
+
+export function writeLastPracticeSetup(setup: LastPracticeSetup): boolean {
+  return write(lastSetupKey, {
+    version,
+    ...setup,
+    summary: formatLastSetupSummary(setup),
+  });
 }
 
 export function readSavedCup(): CupSave {
