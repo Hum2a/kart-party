@@ -64,7 +64,21 @@ describe("leaderboard ghost validation", () => {
   it("rejects a recording that does not cover the course", () => {
     const ghost = steadyGhost();
     const poses = ghost.poses.map((value, i) => (i % 3 === 2 ? value : value / 4));
-    expect(validateLeaderboardGhost({ ...ghost, poses }).ok).toBe(false);
+    expect(validateLeaderboardGhost({ ...ghost, poses })).toEqual({
+      ok: false,
+      message: "The recording does not cover the course.",
+    });
+  });
+
+  it("rejects a recording that wanders far from the course", () => {
+    const ghost = steadyGhost(12);
+    const poses = [...ghost.poses];
+    for (let i = 0; i < poses.length / 3; i++)
+      poses[i * 3]! += i % 2 === 0 ? 1.8 : -1.8;
+    expect(validateLeaderboardGhost({ ...ghost, poses })).toEqual({
+      ok: false,
+      message: "The recording wanders too far from the course.",
+    });
   });
 });
 

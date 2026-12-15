@@ -183,6 +183,15 @@ describe("room API", () => {
       headers: { "CF-Connecting-IP": "203.0.113.8" },
     });
     expect(other.status).toBe(201);
+    // Loopback is the local dev server. A load test on this machine is not
+    // one public address.
+    for (let i = 0; i < roomCreationLimit + 1; i++) {
+      const local = await SELF.fetch("https://kart.test/api/rooms", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "127.0.0.1" },
+      });
+      expect(local.status).toBe(201);
+    }
   });
 
   it("rejects a WebSocket upgrade from a mismatched Origin", async () => {
@@ -418,6 +427,99 @@ describe("KartRoom", () => {
     });
     await bo.client.next("room", (m) => m.room.phase === "lobby");
   });
+
+  it.each(["before", "after"] as const)(
+    "keeps one result per racer and one win when a socket is lost %s the finish",
+    async (disconnect) => {
+      const code = await createRoom();
+      const host = await join(code, "Ada");
+      const guest = await join(code, "Bo");
+      host.client.send({
+        type: "settings",
+        requestId: "set",
+        settings: { ...host.room.settings, trackId: "party-ring-v1", laps: 1, cpu: 0 },
+      });
+      expect(await host.client.next("ack", (m) => m.requestId === "set")).toMatchObject(
+        {
+          ok: true,
+        },
+      );
+      guest.client.send({ type: "ready", requestId: "ready", ready: true });
+      await guest.client.next("ack", (m) => m.requestId === "ready");
+      host.client.send({ type: "start", requestId: "start" });
+      expect(
+        await host.client.next("ack", (m) => m.requestId === "start"),
+      ).toMatchObject({
+        ok: true,
+      });
+
+      const stub = roomStub(code);
+      await runInDurableObject(stub, (instance) => {
+        const { meta } = instance as unknown as { meta: { goAt: number } };
+        meta.goAt = Date.now() - 1_000;
+      });
+      await runDurableObjectAlarm(stub);
+      const racing = await host.client.next("room", (m) => m.room.phase === "racing");
+      const raceId = racing.room.raceId!;
+      const guestId = guest.welcome.playerId;
+      const closeGuest = async () => {
+        guest.client.ws.close();
+        await host.client.next("room", (m) =>
+          m.room.players.some((p) => p.playerId === guestId && !p.connected),
+        );
+      };
+
+      if (disconnect === "before") await closeGuest();
+
+      // Remove the scheduled tick, then recreate the object with its real storage.
+      await runInDurableObject(stub, (_instance, state) => state.storage.deleteAlarm());
+      await evictDurableObject(stub);
+      await runInDurableObject(stub, async (_instance, state) => {
+        expect(state.storage.kv.get("race")).toMatchObject({ raceId, ended: false });
+        expect(await state.storage.getAlarm()).not.toBeNull();
+      });
+      if (disconnect === "before") {
+        const back = await join(code, "Bo", guest.welcome.token);
+        expect(back.welcome.playerId).toBe(guestId);
+        expect(back.room).toMatchObject({ phase: "racing", raceId });
+      }
+
+      await driveToResults(stub);
+      const { room: results } = await host.client.next(
+        "room",
+        (m) => m.room.phase === "results",
+      );
+      if (disconnect === "after") await closeGuest();
+
+      await evictDurableObject(stub);
+      const back = await join(code, "Bo", guest.welcome.token);
+      expect(back.welcome.playerId).toBe(guestId);
+      expect(back.room.results).toEqual(results.results);
+      expect(results.results).toHaveLength(2);
+      expect(new Set(results.results!.map((row) => row.playerId))).toEqual(
+        new Set([host.welcome.playerId, guestId]),
+      );
+      expect(results.results!.every((row) => row.timeMs != null)).toBe(true);
+
+      // Retry the same intent after reconnect. The committed results must not change.
+      for (let replay = 0; replay < 2; replay++) {
+        back.client.send({ type: "retire", requestId: "retry", raceId });
+        expect(
+          await back.client.next("ack", (m) => m.requestId === "retry"),
+        ).toMatchObject({
+          ok: false,
+        });
+      }
+      await runDurableObjectAlarm(stub);
+      const observer = await join(code, "Bo", guest.welcome.token);
+      expect(observer.room.results).toEqual(results.results);
+      for (const player of observer.room.players) {
+        expect(player.wins).toBe(
+          player.playerId === results.results![0]!.playerId ? 1 : 0,
+        );
+      }
+    },
+  );
 
   it("refuses unknown players and oversized or malformed messages", async () => {
     const code = await createRoom();
