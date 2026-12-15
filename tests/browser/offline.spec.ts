@@ -13,6 +13,25 @@ test("installed app shows release notes and starts driving school and practice o
 }) => {
   await page.goto("/");
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  // Lazy routes are stored on first use, not in the install cache. Open them
+  // once online so the installed copy can open them again with no network.
+  await page.getByRole("link", { name: /What’s new/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "What’s new", exact: true }),
+  ).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Driving school" }).click();
+  await expect(page.getByText(/^Driving school · Step 1/)).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Quick practice" }).click();
+  await page.getByRole("button", { name: "Start quick race" }).click();
+  await expect(page.getByRole("region", { name: "Race", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use lightweight map" }).click();
+  await expect(page.getByRole("slider", { name: "Steering" })).toBeEnabled();
+  await page.evaluate((seenVersion) => {
+    localStorage.removeItem(`kart-party:release-seen:${seenVersion}`);
+  }, version);
+  await page.goto("/");
   await context.setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(

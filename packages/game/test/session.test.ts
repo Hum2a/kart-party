@@ -11,6 +11,7 @@ import {
   defaultKartPaint,
   kartPaintHex,
   kartCpuInput,
+  raceResults,
   type KartInput,
 } from "../src/index.ts";
 
@@ -135,6 +136,13 @@ describe("RaceSession", () => {
       expect(driver).toMatchObject({ status: "FINISHED", progress: 1, checkpoint: 8 });
       expect(driver.lapTimeMs).toBeGreaterThan(22_000);
       expect(driver.lapTimes).toEqual([driver.lapTimeMs]);
+    }
+    const results = raceResults(session.race);
+    expect(results).toHaveLength(session.race.drivers.length);
+    for (const row of results) {
+      expect(row.timeMs).toBeGreaterThan(22_000);
+      expect(row.lapsMs).toEqual([row.timeMs]);
+      expect(row.dnfReason).toBeUndefined();
     }
   });
 
