@@ -46,6 +46,9 @@ const RoomPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const GaragePage = lazy(() =>
+  import("./practice/GaragePage").then((m) => ({ default: m.GaragePage })),
+);
 const WhatsNewPage = lazy(() => import("./releases/WhatsNewPage"));
 const HelpPage = lazy(() =>
   import("./home/HelpPage").then((m) => ({ default: m.HelpPage })),
@@ -87,6 +90,7 @@ function AppRoutes() {
           <Route path="/school" element={<DrivingSchool />} />
           <Route path="/play" element={<PlayPage />} />
           <Route path="/r/:code" element={<RoomPage />} />
+          <Route path="/garage" element={<GaragePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/whats-new" element={<WhatsNewPage />} />
           <Route path="/help" element={<HelpPage />} />

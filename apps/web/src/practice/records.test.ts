@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { KartGhost } from "@kart-party/game";
 import {
+  clearAllBests,
   formatRaceTime,
+  listAllBests,
   listTimeTrialBests,
   readBest,
   readGhost,
@@ -94,4 +96,24 @@ it("reads legacy ghosts separately and reports when ghost storage fails", () => 
   expect(saveGhost(clean)).toBe(true);
   expect(readGhost(trial)).toEqual(clean);
   expect(readGhost(key)).toEqual(old);
+});
+
+it("lists personal bests across tracks, classes and modes and clears them", () => {
+  recordBest(
+    { trackId: "parkside-v1", laps: 1, speedClass: "50", mode: "race", cpu: 3 },
+    40_000,
+    1,
+  );
+  recordBest(
+    { trackId: "party-ring-v1", laps: 1, speedClass: "150", mode: "timeTrial" },
+    25_000,
+    2,
+  );
+  const all = listAllBests();
+  expect(all.map((b) => [b.trackId, b.speedClass, b.mode])).toEqual([
+    ["party-ring-v1", "150", "timeTrial"],
+    ["parkside-v1", "50", "race"],
+  ]);
+  expect(clearAllBests()).toBe(true);
+  expect(listAllBests()).toEqual([]);
 });

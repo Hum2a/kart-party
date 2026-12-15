@@ -1,13 +1,23 @@
+import { LinkButton } from "../ui/primitives";
 import { UnlockList } from "../unlocks/UnlockViews";
-import { readPersonalStats } from "./progression";
+import {
+  formatDistance,
+  formatDriftTime,
+  readPersonalStats,
+  winRatePercent,
+} from "./progression";
 import { formatRaceTime, listTimeTrialBests } from "./records";
 
 export function Garage() {
   const stats = readPersonalStats();
   const bests = listTimeTrialBests();
+  const winRate = winRatePercent(stats);
   const counters = [
     ["Races finished", stats.racesFinished],
     ["Races won against rivals", stats.racesWon],
+    ["Win rate", winRate === null ? "—" : `${winRate}%`],
+    ["Distance driven", formatDistance(stats.distanceMetres)],
+    ["Drift time", formatDriftTime(stats.driftTimeMs)],
     ["Cups finished", stats.cupsFinished],
     ["Cups won against rivals", stats.cupsWon],
     ["Charged drifts", stats.chargedDrifts],
@@ -23,7 +33,16 @@ export function Garage() {
     <details className="panel p-5">
       <summary className="wordmark cursor-pointer text-2xl">Garage</summary>
       <div className="mt-4 grid gap-5">
-        <h3 className="font-bold">Solo race stats</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold">Solo race stats</h3>
+          <LinkButton
+            to="/garage"
+            variant="secondary"
+            className="min-h-10 px-3 text-base"
+          >
+            Open full garage &amp; stats
+          </LinkButton>
+        </div>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {counters.map(([label, value]) => (
             <div key={label}>

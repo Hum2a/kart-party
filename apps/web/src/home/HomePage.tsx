@@ -44,6 +44,13 @@ export function HomePage() {
       <StorageNotice />
       <div className="flex flex-wrap justify-end gap-2">
         <LinkButton
+          to="/garage"
+          variant="secondary"
+          className="min-h-10 px-3 text-base"
+        >
+          Garage
+        </LinkButton>
+        <LinkButton
           to="/whats-new"
           variant="secondary"
           className="min-h-10 px-3 text-base"
