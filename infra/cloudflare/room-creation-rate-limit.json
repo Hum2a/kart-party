@@ -1,0 +1,15 @@
+{
+  "description": "Limit Kart Party room creation",
+  "zone": "humza.website",
+  "host": "kart.humza.website",
+  "rulesetId": "761074a2e9b049349ca3c8a259556365",
+  "ruleId": "772531bf7d564abb989af1a248fe4b86",
+  "expression": "(http.host eq \"kart.humza.website\" and http.request.uri.path eq \"/api/rooms\" and http.request.method eq \"POST\")",
+  "action": "block",
+  "ratelimit": {
+    "characteristics": ["cf.colo.id", "ip.src"],
+    "period": 10,
+    "requests_per_period": 10,
+    "mitigation_timeout": 10
+  }
+}

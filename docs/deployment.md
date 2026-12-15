@@ -50,3 +50,172 @@ Preview a production build on your own machine, without deploying, using
 
 Deploy only when the owner asks. The check workflow on pull requests builds and
 tests the client; it does not deploy.
+
+## Deploy from GitHub
+
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) is the other
+way to publish. It runs only when someone starts it by hand
+(`workflow_dispatch`). It does not run on push, on pull requests, or on a
+schedule, and it does not create a preview deployment. The job runs only for
+`refs/heads/main`.
+
+The job uses the GitHub environment named `production`. That environment is a
+repository setting, and this change does not create it. Add it once, by hand:
+
+1. On GitHub, open Settings → Environments → New environment, and name it
+   `production`.
+2. Required reviewers: the repository owner. A run waits until that person
+   approves it.
+3. Deployment branches: selected branches, and only `main`.
+4. Environment secret: `CLOUDFLARE_API_TOKEN`. Create the token in the
+   Cloudflare dashboard (My Profile → API Tokens) for the account named in
+   [`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc), limited to
+   the `kart.humza.website` zone. Grant Workers Scripts: Edit. If the token
+   form can target one Worker, choose `kart-party`. Do not grant other
+   accounts, and do not paste the token into a chat, a commit or a log.
+5. Add the token only as that environment secret. Do not put it in the
+   repository's Actions secrets, where other workflows could read it.
+
+`npm run deploy` still builds with `CLOUDFLARE_ENV=production` and runs
+`wrangler deploy` with no preview flag. `workers_dev` stays off. After the
+deploy, the workflow requests `https://kart.humza.website/api/health` and
+fails if that request fails.
+
+To revoke access, delete or roll the token in the Cloudflare dashboard, then
+remove `CLOUDFLARE_API_TOKEN` from the `production` environment. Deleting the
+environment removes the secret as well. Do not run this workflow to try the
+change.
+
+## Free plan limits
+
+The public site is on the Workers Free plan. Daily limits reset at 00:00 UTC.
+Exceeding one stops that kind of operation until the reset. Nothing here
+raises the plan or turns on paid usage. Spending more is a decision for the
+owner.
+
+Sources, read on 15 December 2026:
+
+- [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+- [Rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/)
+
+| What                    | Free limit                                | What it means for a race                                                                                                   |
+| :---------------------- | :---------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| Worker requests         | 100,000 per day                           | Each `/api` call, including the WebSocket upgrade, is one request. Pages, scripts and images are static assets and do not. |
+| Worker CPU              | 10 ms per invocation                      | This is the Worker script, not the room. The 10 Hz race tick runs in the Durable Object.                                   |
+| Worker duration         | Not billed                                |                                                                                                                            |
+| Durable Object requests | 100,000 per day                           | HTTP, alarms and WebSocket messages. Incoming WebSocket messages are billed 20 to 1 (100 messages count as 5).             |
+| Durable Object duration | 13,000 GB-s per day                       | Billed as 128 MB while the object is active. Hibernating sockets are not billed while idle.                                |
+| SQLite rows read        | 5 million per day                         | `kv.get` is a row read.                                                                                                    |
+| SQLite rows written     | 100,000 per day                           | `kv.put` is a row write. Each `setAlarm` is one row write.                                                                 |
+| SQLite stored           | 5 GB                                      | Rooms idle for six hours are deleted by the room alarm.                                                                    |
+| Rate limiting rules     | 1 rule, 10 second period, 10 second block | See below.                                                                                                                 |
+
+Both Durable Object classes use the SQLite backend, which is the only backend
+the free plan allows.
+
+### How many races that is
+
+This is an estimate from the code, not a measurement of production.
+
+A race ticks every 100 ms (`kartTickMs`). Each tick calls `setAlarm`, which is
+one Durable Object request and one row write. The race is saved every 10
+ticks (`checkpointEveryTicks`), one more row write. That is about 11 row
+writes a second, so the 100,000 write cap is about 2.5 hours of racing in a
+UTC day, or about 50 three-minute races if they do not overlap.
+
+Alarms alone are 10 Durable Object requests a second. Eight players sending
+about 10 inputs a second add about 4 billed requests a second after the 20:1
+WebSocket ratio. Together that is about 14 requests a second, or roughly 40
+three-minute eight-player races before the request cap. Concurrent rooms share
+the same daily counters, so two rooms at once use the cap twice as fast.
+
+The room accepts sockets with the hibernation API, so duration is the time
+spent in the tick and message handlers, not the whole time the socket is open.
+That cap is not the first one this estimate hits.
+
+The Worker request cap is not the first one either: static files skip the
+Worker (`run_worker_first` is only `/api`), and WebSocket messages after the
+upgrade are handled by the Durable Object.
+
+### When a limit is hit
+
+- A limit raised inside the Worker or a Durable Object becomes HTTP 503 with
+  `{ "error": "capacity", "message": "The track is full for today. Please try again tomorrow." }`.
+  Creating a room shows that message. The log line is
+  `{ "event": "platform-capacity" }` and does not include the platform text.
+- Other uncaught Worker errors become HTTP 500 with "Something went wrong.
+  Please try again." The log records the error name only.
+- Error 1027, the daily Worker request cap, is returned by Cloudflare before
+  the Worker runs. The client cannot read a JSON message from that response.
+  `createRoom` then says "Could not reach the server. Check your connection."
+- The in-Worker room creation limit (12 creates in 10 minutes) is a separate
+  429 and is unchanged.
+
+### Usage alerts
+
+Do not buy a paid notification or a spending limit from this change. On the
+free plan, open the Cloudflare dashboard, Notifications, and add an email
+notification if Workers or Durable Objects usage is listed there. The Workers
+analytics page shows the daily request count. The account email is enough.
+No notification was created by this change.
+
+### Room creation rate limit
+
+One rate limiting rule is already on the `humza.website` zone, and only for
+`kart.humza.website`. The free plan allows one rule, a 10 second period and a
+10 second mitigation. The API accepted a POST match.
+
+- Expression: `http.host eq "kart.humza.website" and http.request.uri.path eq "/api/rooms" and http.request.method eq "POST"`
+- 10 requests per 10 seconds, counted per IP and data centre (`ip.src` and `cf.colo.id`)
+- Action: block for 10 seconds
+- Ruleset `761074a2e9b049349ca3c8a259556365`, rule `772531bf7d564abb989af1a248fe4b86`
+- The same fields are in [`infra/cloudflare/room-creation-rate-limit.json`](../infra/cloudflare/room-creation-rate-limit.json)
+
+`GET /api/rooms/public` and `GET /api/rooms/:code` do not match. A blocked
+create is HTTP 429 from Cloudflare, which the client already describes as too
+many rooms being created.
+
+To turn it off, open Security → Security rules → Rate limiting rules on
+`humza.website` and disable or delete "Limit Kart Party room creation". No
+other host on that zone is covered.
+
+The rule was read back from the API after it was created. It was not tested
+with a burst against production, because those requests would create real
+rooms on the public site. `https://kart.humza.website/` and `/api/health`
+still return 200.
+
+## Security headers
+
+Every response from the site sends the same baseline headers. Static files,
+including the HTML shell, take them from
+[`apps/web/public/_headers`](../apps/web/public/_headers). `/api` responses set
+them in [`apps/worker/src/security-headers.ts`](../apps/worker/src/security-headers.ts).
+A browser test fails if the document, a static asset and an API response
+disagree. The policy is enforced (not report-only). That test also drives a
+practice race, reloads through the offline worker, and opens an online room
+invite including its QR code, and fails if the browser reports a policy
+violation.
+
+| Header                    | Value                                                                                                                                                                                                                                              |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content-Security-Policy   | `default-src 'self'` plus the same-origin script, style, connect and worker sources. Style attributes are allowed because the HUD sets them. Images may be `data:` or `blob:`. Frames and objects are refused, including `frame-ancestors 'none'`. |
+| Strict-Transport-Security | `max-age=15552000; includeSubDomains` (about 180 days). Not preloaded.                                                                                                                                                                             |
+| X-Content-Type-Options    | `nosniff`                                                                                                                                                                                                                                          |
+| Referrer-Policy           | `strict-origin-when-cross-origin`                                                                                                                                                                                                                  |
+| Permissions-Policy        | camera, microphone, geolocation, payment and USB are disabled                                                                                                                                                                                      |
+| X-Frame-Options           | `DENY`                                                                                                                                                                                                                                             |
+
+There is no `upgrade-insecure-requests` directive. Local preview is plain HTTP,
+and that directive would send it to HTTPS. `script-src` does not allow
+`unsafe-eval`. `apps/web/public/zod-jitless.js` is a same-origin script in the
+document head. It sets Zod's `jitless` mode before the module graph loads, so
+Zod does not probe `new Function`. A strict policy would report that probe
+even though Zod catches it.
+
+To relax the policy, change both copies together and re-run the browser check
+in `tests/browser/security-headers.spec.ts`. Prefer a narrower source (for
+example one extra `connect-src` host) over `unsafe-inline` or `*`. Do not add
+a third-party script host unless the game actually loads that script. HSTS
+`includeSubDomains` applies only to names under `kart.humza.website`, not to
+the rest of `humza.website`.
