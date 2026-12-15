@@ -17,7 +17,7 @@
     "motion": "13.4.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-router": "7.18.4",
+    "react-router": "7.18.7",
     "three": "0.186.1",
     "uqr": "0.1.3"
   },

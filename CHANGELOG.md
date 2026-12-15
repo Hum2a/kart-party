@@ -8,6 +8,11 @@ and the project uses [semantic versions](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Patched production dependencies: zod 4.6.7, react-router 7.18.7 and hono
+  4.13.27. `npm audit --omit=dev` no longer reports high or critical findings.
+
 ### Removed
 
 - The legacy device-timed (`device-v1`) race path. The room is now the only
