@@ -77,11 +77,10 @@ is reported; only the ceilings fail the job.
 
 The same workflow runs Lighthouse CI against `vite preview` on
 `http://127.0.0.1:4173`. Nothing is uploaded to a public host. The asserted
-run uses the desktop preset. The floors are performance 90, accessibility 95,
-best-practices 95 and SEO 90, and the robots.txt audit must pass. A simulated
-mobile run is printed in the job summary and does not fail the job: on the CI
-runner that simulation lands well below the 97 measured on a phone, and
-raising it would mean changing the home page. Preview deploys stay off.
+run uses the desktop preset, because a simulated mobile run on the CI runner
+lands well below the 97 measured on a phone. The floors are performance 90,
+accessibility 95, best-practices 95 and SEO 90, and the robots.txt audit must
+pass. Preview deploys stay off.
 
 `npm run icons` redraws `apps/web/public/icons` from the favicon shapes.
 `npm run track-art` redraws `docs/assets/tracks.svg` from the course geometry.

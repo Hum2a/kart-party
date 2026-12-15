@@ -90,7 +90,6 @@ jobs:
           node scripts/check-crawlers.mjs http://127.0.0.1:4173
           chrome="$(node --input-type=module -e 'import { chromium } from "@playwright/test"; process.stdout.write(chromium.executablePath())')"
           npx lhci autorun --collect.chromePath="$chrome"
-          npx lhci collect --collect.url=http://127.0.0.1:4173/ --collect.numberOfRuns=1 --collect.settings.preset=mobile --collect.chromePath="$chrome"
           node scripts/lighthouse-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: if [ -f /tmp/preview.pid ]; then kill "$(cat /tmp/preview.pid)" || true; fi
