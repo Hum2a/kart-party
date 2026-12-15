@@ -67,6 +67,32 @@ local Worker. Failed browser runs leave a trace, a screenshot and a video in
 
 Do not skip a test, leave `.only` in, or delete a failing test to go green.
 
+`npm run load-test` opens 50 rooms of 8 bots on the local Worker at
+`http://127.0.0.1:5180`. Add `--spawn` to start `npm run dev` for the run and
+stop it afterwards. The report lists connection errors, the gap between race
+messages, and the memory of this process and of the dev server when it was
+spawned. Any other host is refused. It is not part of continuous integration,
+and it must not be pointed at the public site. One run of the defaults on
+the build machine started all 50 rooms and 400 sockets with no connection
+errors. The gap between race messages was 152 ms at the median and 219 ms at
+the 95th percentile, against the 100 ms tick. The dev server's memory grew
+from about 1.3 GB to 1.8 GB RSS.
+
+`npm run check:assets` reads the production client build and fails when the
+gzip size of the scripts in the home shell exceeds 180 KiB, or when any one
+JavaScript chunk exceeds 195 KiB. It also fails if `robots.txt` or
+`sitemap.xml` is missing from that build, or if the sitemap does not list
+`/`, `/practice`, `/play`, `/school`, `/settings` and `/whats-new`. The Checks
+workflow prints those sizes beside the same build of `main`. A larger number
+is reported; only the ceilings fail the job.
+
+The same workflow runs Lighthouse CI against `vite preview` on
+`http://127.0.0.1:4173`. Nothing is uploaded to a public host. The asserted
+run uses the desktop preset, because a simulated mobile run on the CI runner
+lands well below the 97 measured on a phone. The floors are performance 90,
+accessibility 95, best-practices 95 and SEO 90, and the robots.txt audit must
+pass. Preview deploys stay off.
+
 `npm run icons` redraws `apps/web/public/icons` from the favicon shapes.
 `npm run track-art` redraws `docs/assets/tracks.svg` from the course geometry.
 Run those when the mark or a course outline changes, and commit the output.
@@ -76,7 +102,9 @@ Run those when the mark or a course outline changes, and commit the output.
 The version in the root `package.json` is the game version. Home and Settings
 read it from the build. The steps, including the in-app notes and the tag, are
 in [CONTRIBUTING.md](../CONTRIBUTING.md#release-a-version). Also add the version
-to [CHANGELOG.md](../CHANGELOG.md). `npm run deploy` is for the owner; see
+to [CHANGELOG.md](../CHANGELOG.md). `npm run release -- --notes x.y.z` prints
+that changelog section and a draft GitHub Release command. It does not publish
+the Release or an npm package. `npm run deploy` is for the owner; see
 [Deployment](deployment.md).
 
 ## Test coverage

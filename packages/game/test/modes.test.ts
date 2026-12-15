@@ -41,14 +41,30 @@ describe("modes", () => {
       { playerId: "p-a", points: 18 },
       { playerId: "p-b", points: 18 },
     ]);
+    const finished = playlistRecord(state, [{ playerId: "p-a", place: 1 }]);
+    expect(finished).toBe(state);
+  });
+
+  it("scores a place outside the points table as nothing", () => {
+    const state = playlistRecord({ seed: "party", rounds: 1, played: [] }, [
+      { playerId: "p-a", place: 1 },
+      { playerId: "p-z", place: 9 },
+    ]);
+    expect(state.played[0]!.points).toEqual({ "p-a": 10, "p-z": 0 });
   });
 
   it("battle ends when one kart is left standing", () => {
-    let state = createBattle(["p-a", "p-b"], 1);
+    let state = createBattle(["p-a", "p-b", "p-c"], 1);
     state = battleHit(state, "p-a", "p-b");
+    expect(state.ended).toBe(false);
+    expect(state.winner).toBeUndefined();
+    expect(state.lives["p-b"]).toBe(0);
+    state = battleHit(state, "p-a", "p-c");
     expect(state.ended).toBe(true);
     expect(state.winner).toBe("p-a");
-    expect(state.kos["p-a"]).toBe(1);
+    expect(state.kos["p-a"]).toBe(2);
+    expect(battleHit(state, "p-c", "p-a")).toBe(state);
+    expect(battleHit(state, "p-a", "p-b")).toBe(state);
   });
 
   it("replays round-trip and re-run through the rulebook", () => {
