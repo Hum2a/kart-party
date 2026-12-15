@@ -183,6 +183,15 @@ describe("room API", () => {
       headers: { "CF-Connecting-IP": "203.0.113.8" },
     });
     expect(other.status).toBe(201);
+    // Loopback is the local dev server. A load test on this machine is not
+    // one public address.
+    for (let i = 0; i < roomCreationLimit + 1; i++) {
+      const local = await SELF.fetch("https://kart.test/api/rooms", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "127.0.0.1" },
+      });
+      expect(local.status).toBe(201);
+    }
   });
 
   it("rejects a WebSocket upgrade from a mismatched Origin", async () => {

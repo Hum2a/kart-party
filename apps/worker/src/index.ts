@@ -10,6 +10,7 @@ import {
   roomCodeSchema,
   validateLeaderboardGhost,
 } from "@kart-party/game";
+import { platformCapacityMessage } from "./capacity.ts";
 import type { KartRoom } from "./room.ts";
 import { applySecurityHeaders } from "./security-headers.ts";
 import rootPackage from "../../../package.json" with { type: "json" };
@@ -90,8 +91,12 @@ app.post("/api/rooms", async (c) => {
   // Cloudflare sets CF-Connecting-IP on every real request and overwrites any
   // client-supplied value. Without it (local tests) there is no address to
   // count against, so creation proceeds uncounted rather than sharing a bucket.
+  // Loopback is the same case: the local dev server stamps 127.0.0.1, and a
+  // load test on this machine has to open many rooms. Public clients are not
+  // loopback.
   const address = c.req.header("CF-Connecting-IP");
-  if (address) {
+  const loopback = address === "127.0.0.1" || address === "::1";
+  if (address && !loopback) {
     const retryAfter = await directory(c.env).claimRoomCreation(
       await hashAddress(address),
       Date.now(),
@@ -289,5 +294,18 @@ app.post("/api/errors", async (c) => {
 });
 
 app.all("/api/*", (c) => c.json({ error: "not-found" }, 404));
+
+app.onError((error, c) => {
+  const message = platformCapacityMessage(error);
+  if (!message) {
+    console.error(JSON.stringify({ event: "worker-error", name: error.name }));
+    return c.json(
+      { error: "unavailable", message: "Something went wrong. Please try again." },
+      500,
+    );
+  }
+  console.log(JSON.stringify({ event: "platform-capacity" }));
+  return c.json({ error: "capacity", message }, 503);
+});
 
 export default app;
