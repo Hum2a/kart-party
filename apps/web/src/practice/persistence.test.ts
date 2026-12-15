@@ -8,7 +8,17 @@ import {
   writeSavedCup,
   type SavedCup,
 } from "./persistence";
-import { readPersonalStats, recordPersonalStats } from "./progression";
+import {
+  buildProgressExport,
+  clearAllProgress,
+  formatDistance,
+  formatDriftTime,
+  readPersonalStats,
+  readRecentRaces,
+  recordPersonalStats,
+  recordRecentRace,
+  winRatePercent,
+} from "./progression";
 
 beforeEach(() => localStorage.clear());
 
@@ -96,14 +106,53 @@ it("detects an incompatible saved cup so the player can clear it", () => {
 });
 
 it("retains individual local progression counters across races", () => {
-  recordPersonalStats({ racesFinished: 1, chargedDrifts: 4 });
-  recordPersonalStats({ racesFinished: 1, racesWon: 1, itemHits: 2 });
-  expect(readPersonalStats()).toEqual({
+  recordPersonalStats({
+    racesFinished: 1,
+    chargedDrifts: 4,
+    distanceMetres: 320,
+    driftTimeMs: 1_500,
+  });
+  recordPersonalStats({
+    racesFinished: 1,
+    racesWon: 1,
+    itemHits: 2,
+    distanceMetres: 480,
+    driftTimeMs: 2_500,
+  });
+  const stats = readPersonalStats();
+  expect(stats).toEqual({
     racesFinished: 2,
     racesWon: 1,
     cupsFinished: 0,
     cupsWon: 0,
     chargedDrifts: 4,
     itemHits: 2,
+    distanceMetres: 800,
+    driftTimeMs: 4_000,
   });
+  expect(winRatePercent(stats)).toBe(50);
+  expect(formatDistance(800)).toBe("800 m");
+  expect(formatDistance(2_450)).toBe("2.45 km");
+  expect(formatDriftTime(4_000)).toBe("4.0s");
+  expect(formatDriftTime(72_000)).toBe("1m 12s");
+});
+
+it("records recent races, exports JSON snapshot, and clears local progress", () => {
+  recordRecentRace({
+    at: 123,
+    trackId: "party-ring-v1",
+    mode: "race",
+    laps: 1,
+    speedClass: "50",
+    place: 1,
+    racers: 4,
+    timeMs: 30_000,
+    distanceMetres: 270,
+    driftTimeMs: 900,
+  });
+  expect(readRecentRaces()).toHaveLength(1);
+  const exported = buildProgressExport("2026-12-15T00:00:00.000Z");
+  expect(exported.recentRaces).toHaveLength(1);
+  expect(clearAllProgress()).toBe(true);
+  expect(readRecentRaces()).toEqual([]);
 });

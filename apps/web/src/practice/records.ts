@@ -2,6 +2,7 @@ import {
   kartGhostSchema,
   kartSpeedClasses,
   kartTrackCatalogue,
+  kartTrackName,
   lapDurations,
   type KartGhost,
   type KartLaps,
@@ -103,6 +104,113 @@ export function readBest(
   storage = browserStorage(),
 ): BestRecord | undefined {
   return load(storage)[keyOf(key)];
+}
+
+const trackOrder = new Map(kartTrackCatalogue.map((t, i) => [t.id, i]));
+const speedOrder = new Map(kartSpeedClasses.map((c, i) => [c, i]));
+const validTracks = new Set<string>(kartTrackCatalogue.map((t) => t.id));
+const validClasses = new Set<string>(kartSpeedClasses);
+const validModes = new Set<string>(["race", "grandPrix", "timeTrial"]);
+
+export type StoredBest = {
+  key: string;
+  trackId: KartTrackId;
+  name: string;
+  mode: PracticeMode | "legacy";
+  laps: KartLaps;
+  speedClass: KartSpeedClass;
+  best: BestRecord;
+  items?: RoomSettings["items"];
+  cpu?: number;
+  cpuLevel?: RoomSettings["cpuLevel"];
+};
+
+function parseRecordKey(key: string): Omit<StoredBest, "best"> | null {
+  const parts = key.split(":");
+  if (parts[0] === rulesVersion && parts.length >= 5) {
+    const [, mode, trackId, lapsRaw, speedClass] = parts;
+    const laps = Number(lapsRaw);
+    if (
+      !validModes.has(mode) ||
+      !validTracks.has(trackId) ||
+      !(laps === 1 || laps === 2 || laps === 3) ||
+      !validClasses.has(speedClass)
+    )
+      return null;
+    const base = {
+      key,
+      trackId: trackId as KartTrackId,
+      name: kartTrackName(trackId as KartTrackId),
+      mode: mode as PracticeMode,
+      laps: laps as KartLaps,
+      speedClass: speedClass as KartSpeedClass,
+    };
+    if (mode === "timeTrial") return base;
+    const items = parts[5] as RoomSettings["items"] | undefined;
+    const cpu = parts[6] !== undefined ? Number(parts[6]) : undefined;
+    const cpuLevel = parts[7] as RoomSettings["cpuLevel"] | undefined;
+    return {
+      ...base,
+      ...(items ? { items } : {}),
+      ...(Number.isInteger(cpu) ? { cpu } : {}),
+      ...(cpuLevel && parts[7] !== "none" ? { cpuLevel } : {}),
+    };
+  }
+  // Legacy mixed-rules key: <trackId>:<laps>[:<speedClass>]
+  if (parts.length === 2 || parts.length === 3) {
+    const [trackId, lapsRaw, speedClass = "100"] = parts;
+    const laps = Number(lapsRaw);
+    if (
+      !validTracks.has(trackId) ||
+      !(laps === 1 || laps === 2 || laps === 3) ||
+      !validClasses.has(speedClass)
+    )
+      return null;
+    return {
+      key,
+      trackId: trackId as KartTrackId,
+      name: kartTrackName(trackId as KartTrackId),
+      mode: "legacy",
+      laps: laps as KartLaps,
+      speedClass: speedClass as KartSpeedClass,
+    };
+  }
+  return null;
+}
+
+/** All saved personal bests across tracks, classes and modes. */
+export function listAllBests(storage = browserStorage()): StoredBest[] {
+  const store = load(storage);
+  const items: StoredBest[] = [];
+  for (const [key, best] of Object.entries(store)) {
+    const parsed = parseRecordKey(key);
+    if (parsed) items.push({ ...parsed, best });
+  }
+  return items.sort(
+    (a, b) =>
+      (trackOrder.get(a.trackId) ?? 99) - (trackOrder.get(b.trackId) ?? 99) ||
+      (speedOrder.get(a.speedClass) ?? 99) - (speedOrder.get(b.speedClass) ?? 99) ||
+      a.laps - b.laps ||
+      a.mode.localeCompare(b.mode),
+  );
+}
+
+/** Removes all locally saved personal bests and ghosts. */
+export function clearAllBests(storage = browserStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(storageKey);
+    const ghostKeys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k?.startsWith("kart-party:ghost:")) ghostKeys.push(k);
+    }
+    for (const k of ghostKeys) storage.removeItem(k);
+    return true;
+  } catch {
+    noteStorageFailure();
+    return false;
+  }
 }
 
 /** Comparable trials listed in course, class and lap-count order. */

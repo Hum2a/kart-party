@@ -31,7 +31,7 @@ import {
   writeSavedCup,
   type SavedCup,
 } from "./persistence";
-import { recordPersonalStats } from "./progression";
+import { recordPersonalStats, recordRecentRace } from "./progression";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
 import { useMusic } from "../audio/use-music";
 import { playSfx } from "../audio/sfx";
@@ -184,6 +184,10 @@ function PracticeRace({
   const progress = useRef({
     charged: false,
     chargedDrifts: 0,
+    driftTimeMs: 0,
+    distanceMetres: 0,
+    lastElapsedMs: -1,
+    lastPos: null as { x: number; z: number } | null,
     itemHits: new Set<number>(),
   });
   const recorded = useRef(false);
@@ -192,6 +196,18 @@ function PracticeRace({
     const charged = (self?.driftLevel ?? 0) > 0;
     if (charged && !current.charged) current.chargedDrifts++;
     current.charged = charged;
+    if (self?.status === "RACING") {
+      if (current.lastElapsedMs >= 0) {
+        const dt = Math.max(0, local.race.elapsedMs - current.lastElapsedMs);
+        if (self.drifting) current.driftTimeMs += dt;
+      }
+      if (current.lastPos) {
+        const step = Math.hypot(self.x - current.lastPos.x, self.z - current.lastPos.z);
+        if (Number.isFinite(step) && step <= 25) current.distanceMetres += step;
+      }
+      current.lastPos = { x: self.x, z: self.z };
+      current.lastElapsedMs = local.race.elapsedMs;
+    }
     const presentation = local.race.presentation;
     if (presentation?.version === 3) {
       for (const hit of presentation.items.hits ?? []) {
@@ -204,33 +220,63 @@ function PracticeRace({
     if (!outcome || recorded.current) return;
     recorded.current = true;
     const result = outcome.results.find((row) => row.playerId === practicePlayerId);
-    if (result?.timeMs != null) {
+    if (setup.record !== false) {
       const current = progress.current;
-      const hasRivals = outcome.results.length > 1;
-      const rounds = grandPrix && [...grandPrix.races, outcome.results];
-      const finishedCup = Boolean(
-        grandPrix &&
-        rounds?.length === kartCup(grandPrix.cupId).tracks.length &&
-        rounds.every((round) =>
-          round.some((row) => row.playerId === practicePlayerId && row.timeMs !== null),
-        ),
-      );
-      const cupWinner =
-        finishedCup && rounds
-          ? grandPrixTable(rounds).find((row) => row.playerId === practicePlayerId)
-              ?.place === 1
-          : false;
-      recordPersonalStats({
-        racesFinished: 1,
-        racesWon: hasRivals && result.place === 1 ? 1 : 0,
-        cupsFinished: finishedCup ? 1 : 0,
-        cupsWon: hasRivals && cupWinner ? 1 : 0,
-        chargedDrifts: current.chargedDrifts,
-        itemHits: current.itemHits.size,
+      const distanceMetres = Math.round(current.distanceMetres);
+      const driftTimeMs = Math.round(current.driftTimeMs);
+      if (result?.timeMs != null) {
+        const hasRivals = outcome.results.length > 1;
+        const rounds = grandPrix && [...grandPrix.races, outcome.results];
+        const finishedCup = Boolean(
+          grandPrix &&
+          rounds?.length === kartCup(grandPrix.cupId).tracks.length &&
+          rounds.every((round) =>
+            round.some(
+              (row) => row.playerId === practicePlayerId && row.timeMs !== null,
+            ),
+          ),
+        );
+        const cupWinner =
+          finishedCup && rounds
+            ? grandPrixTable(rounds).find((row) => row.playerId === practicePlayerId)
+                ?.place === 1
+            : false;
+        recordPersonalStats({
+          racesFinished: 1,
+          racesWon: hasRivals && result.place === 1 ? 1 : 0,
+          cupsFinished: finishedCup ? 1 : 0,
+          cupsWon: hasRivals && cupWinner ? 1 : 0,
+          chargedDrifts: current.chargedDrifts,
+          itemHits: current.itemHits.size,
+          distanceMetres,
+          driftTimeMs,
+        });
+      } else {
+        recordPersonalStats({
+          chargedDrifts: current.chargedDrifts,
+          itemHits: current.itemHits.size,
+          distanceMetres,
+          driftTimeMs,
+        });
+      }
+      const lapsMs = self?.lapsMs ?? (self?.lapTimeMs != null ? [self.lapTimeMs] : []);
+      const bestLapMs = lapsMs.length ? Math.min(...lapDurations(lapsMs)) : undefined;
+      recordRecentRace({
+        at: Date.now(),
+        trackId: setup.trackId,
+        mode: setup.mode ?? "race",
+        laps: setup.laps,
+        speedClass: setup.speedClass,
+        place: result?.place,
+        racers: outcome.results.length,
+        timeMs: result?.timeMs ?? null,
+        ...(bestLapMs !== undefined ? { bestLapMs } : {}),
+        distanceMetres,
+        driftTimeMs,
       });
     }
     onFinished(outcome.results);
-  }, [grandPrix, onFinished, outcome]);
+  }, [grandPrix, onFinished, outcome, self, setup]);
   const cup = grandPrix ? kartCup(grandPrix.cupId) : undefined;
   const table = grandPrix ? grandPrixTable(grandPrix.races) : [];
   const finalRace = Boolean(grandPrix && grandPrixDone(grandPrix));
