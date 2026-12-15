@@ -23,6 +23,16 @@ function fail(message) {
   process.exit(1);
 }
 
+function changelogSection(version) {
+  const changelog = readFileSync(new URL("CHANGELOG.md", root), "utf8");
+  const heading = `## [${version}]`;
+  const start = changelog.indexOf(heading);
+  if (start < 0) fail(`CHANGELOG.md has no section for ${version}.`);
+  const rest = changelog.slice(start);
+  const next = rest.slice(heading.length).search(/\n## \[/);
+  return (next < 0 ? rest : rest.slice(0, heading.length + next)).trim();
+}
+
 function git(args, { optional = false } = {}) {
   const result = spawnSync("git", args, { cwd: fileURLToPath(root), encoding: "utf8" });
   if (result.error) fail(result.error.message);
@@ -127,7 +137,21 @@ function alignVersions(version, write) {
 }
 
 const [bump, option, ...extra] = process.argv.slice(2);
-if (bump === "--check" && !option) {
+if (bump === "--notes") {
+  if (!option || extra.length || !versionPattern.test(option))
+    fail("Usage: npm run release -- --notes x.y.z");
+  const notesBody = changelogSection(option);
+  console.log(`Kart Party v${option}`);
+  console.log("");
+  console.log(notesBody);
+  console.log("");
+  console.log("Draft command, not executed:");
+  console.log(
+    `gh release create v${option} --draft --title ${JSON.stringify(`Kart Party v${option}`)} --notes-file -`,
+  );
+  console.log("Pipe the notes above into that command when the owner wants a draft.");
+  console.log("Do not add --latest, and do not publish the draft or an npm package.");
+} else if (bump === "--check" && !option) {
   validateNotes(notes, current);
   alignVersions(current, false);
   console.log(`Release v${current} matches the workspaces, lockfile and What’s New.`);
