@@ -49,6 +49,18 @@ it("ignores repeats and fills a skipped tick so time stays aligned", () => {
   expect(ghost.poses).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0]);
 });
 
+it("forgets a recording when the run is reset", () => {
+  const recorder = createGhostRecorder();
+  recorder.sample(0, { x: 4, z: 5, heading: 1 });
+  recorder.reset();
+  const ghost = recorder.finish(
+    { trackId: parkTrackId, laps: 1, speedClass: "100", timeMs: 100, lapsMs: [100] },
+    0,
+  );
+  expect(ghost.poses).toEqual([]);
+  expect(ghostPoseAt(ghost, 0)).toBeUndefined();
+});
+
 it("turns the short way round when the heading wraps", () => {
   const recorder = createGhostRecorder();
   recorder.sample(0, { x: 0, z: 0, heading: 3.1 });
