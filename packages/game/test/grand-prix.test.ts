@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   RaceSession,
   classProfile,
+  grandPrixCanCelebrate,
   grandPrixDone,
   grandPrixNextTrack,
   grandPrixTable,
@@ -62,6 +63,14 @@ describe("Grand Prix", () => {
   it("marks a race a racer missed as null rather than zero", () => {
     const table = grandPrixTable([[row("a", 1)], [row("a", 1), row("late", 2)]]);
     expect(table.find((r) => r.playerId === "late")!.races).toEqual([null, 12]);
+  });
+
+  it("celebrates a cup only after a finish or a scored race", () => {
+    expect(grandPrixCanCelebrate(undefined)).toBe(false);
+    expect(grandPrixCanCelebrate({ finishes: 0, points: 12 })).toBe(false);
+    expect(grandPrixCanCelebrate({ points: 0 })).toBe(false);
+    expect(grandPrixCanCelebrate({ points: 12 })).toBe(true);
+    expect(grandPrixCanCelebrate({ finishes: 1, points: 0 })).toBe(true);
   });
 
   it("walks every cup's tracks in order and then reports it complete", () => {

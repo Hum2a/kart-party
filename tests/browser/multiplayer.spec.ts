@@ -30,17 +30,13 @@ function disableWebGL() {
   } as typeof getContext;
 }
 
-test("data saver keeps the engine lazy, and two devices can race, rejoin and rematch", async ({
+test("home keeps the engine lazy, and two devices can race, rejoin and rematch", async ({
   page: host,
   browser,
   baseURL,
 }) => {
   test.setTimeout(120_000);
   await host.addInitScript(disableWebGL);
-  // The lobby intentionally warms the engine unless the player uses Data Saver.
-  await host.addInitScript(() => {
-    Object.defineProperty(navigator, "connection", { value: { saveData: true } });
-  });
   const engineLoads: string[] = [];
   host.on("request", (request) => {
     if (/\/(?:driver-rig|KartCanvas)-[^/]+\.js$/.test(request.url()))
@@ -83,17 +79,16 @@ test("data saver keeps the engine lazy, and two devices can race, rejoin and rem
   expect(await health.json()).toMatchObject({ ok: true });
   await host.goto("/");
   await expect(
-    host.getByRole("heading", {
-      name: `${kartTrackCatalogue.length} tracks`,
-      exact: true,
-    }),
+    host.getByRole("heading", { name: `${kartTrackCatalogue.length} tracks` }),
   ).toBeVisible();
+  // The home page stays light. The lobby warms the race chunk while the host waits.
+  expect(engineLoads).toEqual([]);
   await host.getByRole("link", { name: "Race friends" }).click();
   await host.getByRole("textbox", { name: "Your name" }).fill("Audit host");
   await host.getByRole("button", { name: "Create a room" }).click();
   await expect(host).toHaveURL(/\/r\/[A-Z]{4}$/);
   await expect(host.getByRole("button", { name: "Start race" })).toBeEnabled();
-  expect(engineLoads).toEqual([]);
+  await expect.poll(() => engineLoads.length).toBeGreaterThan(0);
   for (const [group, value] of [
     ["Laps", "1"],
     ["CPU racers", "0"],
@@ -184,4 +179,27 @@ test("data saver keeps the engine lazy, and two devices can race, rejoin and rem
   } finally {
     await guestContext.close();
   }
+});
+
+test("Data Saver keeps the race engine unloaded in the lobby", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", { value: { saveData: true } });
+    // Run any scheduled prewarm immediately so this test does not depend on idle timing.
+    window.requestIdleCallback = (callback) =>
+      window.setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 50 }), 0);
+  });
+
+  const engineLoads: string[] = [];
+  page.on("request", (request) => {
+    if (/\/(?:driver-rig|KartCanvas)-[^/]+\.js$/.test(request.url()))
+      engineLoads.push(request.url());
+  });
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "Race friends" }).click();
+  await page.getByRole("textbox", { name: "Your name" }).fill("Data Saver host");
+  await page.getByRole("button", { name: "Create a room" }).click();
+  await expect(page).toHaveURL(/\/r\/[A-Z]{4}$/);
+  await expect(page.getByRole("button", { name: "Start race" })).toBeEnabled();
+  expect(engineLoads).toEqual([]);
 });

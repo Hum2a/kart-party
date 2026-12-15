@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+# The page list is /sitemap.xml on this same origin.
