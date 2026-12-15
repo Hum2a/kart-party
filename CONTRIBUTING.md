@@ -73,6 +73,11 @@ a trace, screenshot and video for failed runs in `test-results/`.
 4. Deploy with `npm run deploy` when the owner approves the release. Home and
    Settings show the version from the built game. The installed app can open
    `/whats-new` offline.
+5. Prepare the GitHub Release notes with `npm run release -- --notes 0.2.0`,
+   using the version you just tagged. The script prints the matching section
+   of [CHANGELOG.md](CHANGELOG.md) and a `gh release create --draft` command.
+   It does not run that command, and it does not publish a Release or an npm
+   package. The owner publishes the draft.
 
 ## Release checks
 

@@ -25,6 +25,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run check:release
       - run: npm run typecheck
       - run: npm run coverage
@@ -38,3 +39,58 @@ jobs:
           name: browser-test-results
           path: test-results/
           if-no-files-found: ignore
+
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:assets
+      - name: Compare the bundle with main
+        run: |
+          set -euo pipefail
+          node scripts/check-web-assets.mjs --json > /tmp/head-assets.json
+          git worktree add --detach /tmp/kart-main origin/main
+          mkdir -p /tmp/kart-main/node_modules
+          ln -s "$GITHUB_WORKSPACE/node_modules/.bin" /tmp/kart-main/node_modules/.bin
+          for entry in node_modules/*; do
+            name="$(basename "$entry")"
+            if [ "$name" = "@kart-party" ]; then
+              continue
+            fi
+            ln -s "$GITHUB_WORKSPACE/$entry" "/tmp/kart-main/node_modules/$name"
+          done
+          mkdir -p /tmp/kart-main/node_modules/@kart-party
+          ln -s /tmp/kart-main/packages/game /tmp/kart-main/node_modules/@kart-party/game
+          ln -s /tmp/kart-main/apps/web /tmp/kart-main/node_modules/@kart-party/web
+          ln -s /tmp/kart-main/apps/worker /tmp/kart-main/node_modules/@kart-party/worker
+          npm run build --prefix /tmp/kart-main
+          node scripts/check-web-assets.mjs --dist /tmp/kart-main/apps/web/dist/client --json --sizes-only > /tmp/main-assets.json
+          node scripts/asset-diff.mjs /tmp/head-assets.json /tmp/main-assets.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Lighthouse on the local preview
+        run: |
+          set -euo pipefail
+          npm exec --workspace @kart-party/web -- vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          echo $! > /tmp/preview.pid
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:4173/robots.txt >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          node scripts/check-crawlers.mjs http://127.0.0.1:4173
+          chrome="$(node --input-type=module -e 'import { chromium } from "@playwright/test"; process.stdout.write(chromium.executablePath())')"
+          npx lhci autorun --collect.chromePath="$chrome"
+          node scripts/lighthouse-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: if [ -f /tmp/preview.pid ]; then kill "$(cat /tmp/preview.pid)" || true; fi
