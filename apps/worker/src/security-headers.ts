@@ -13,6 +13,8 @@ export const contentSecurityPolicy = [
   "form-action 'self'",
   "script-src 'self'",
   "style-src 'self'",
+  // Motion's popLayout writes a <style> element while a HUD node leaves.
+  "style-src-elem 'self' 'unsafe-inline'",
   // React sets style attributes (steering, gauges, paint chips).
   "style-src-attr 'unsafe-inline'",
   "img-src 'self' data: blob:",
