@@ -7,6 +7,9 @@ import type { Plugin } from "vite";
 function publicFiles(dir: string, root = dir): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
+    // Cloudflare consumes _headers and _redirects. They are not URLs the
+    // service worker can precache.
+    if (name.startsWith("_")) return [];
     return statSync(path).isDirectory()
       ? publicFiles(path, root)
       : ["/" + relative(root, path).split("\\").join("/")];
