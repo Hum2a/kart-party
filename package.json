@@ -33,6 +33,7 @@
     "predeploy": "npm run check:release"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@lhci/cli": "0.17.0",
     "@playwright/test": "1.65.1",
     "@vitest/coverage-istanbul": "4.1.11",
