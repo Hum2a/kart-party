@@ -65,6 +65,10 @@ Workers test runtime). `npm run test:e2e` plays the built client against the
 local Worker. Failed browser runs leave a trace, a screenshot and a video in
 `test-results/`.
 
+CodeQL analyses JavaScript and TypeScript on pull requests, on `main`, and
+every Monday. Dependency review comments on pull requests. Alerts are triaged
+into issues. Neither workflow changes the code.
+
 Do not skip a test, leave `.only` in, or delete a failing test to go green.
 
 `npm run icons` redraws `apps/web/public/icons` from the favicon shapes.
