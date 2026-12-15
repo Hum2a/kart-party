@@ -51,6 +51,41 @@ Preview a production build on your own machine, without deploying, using
 Deploy only when the owner asks. The check workflow on pull requests builds and
 tests the client; it does not deploy.
 
+## Deploy from GitHub
+
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) is the other
+way to publish. It runs only when someone starts it by hand
+(`workflow_dispatch`). It does not run on push, on pull requests, or on a
+schedule, and it does not create a preview deployment. The job runs only for
+`refs/heads/main`.
+
+The job uses the GitHub environment named `production`. That environment is a
+repository setting, and this change does not create it. Add it once, by hand:
+
+1. On GitHub, open Settings → Environments → New environment, and name it
+   `production`.
+2. Required reviewers: the repository owner. A run waits until that person
+   approves it.
+3. Deployment branches: selected branches, and only `main`.
+4. Environment secret: `CLOUDFLARE_API_TOKEN`. Create the token in the
+   Cloudflare dashboard (My Profile → API Tokens) for the account named in
+   [`apps/worker/wrangler.jsonc`](../apps/worker/wrangler.jsonc), limited to
+   the `kart.humza.website` zone. Grant Workers Scripts: Edit. If the token
+   form can target one Worker, choose `kart-party`. Do not grant other
+   accounts, and do not paste the token into a chat, a commit or a log.
+5. Add the token only as that environment secret. Do not put it in the
+   repository's Actions secrets, where other workflows could read it.
+
+`npm run deploy` still builds with `CLOUDFLARE_ENV=production` and runs
+`wrangler deploy` with no preview flag. `workers_dev` stays off. After the
+deploy, the workflow requests `https://kart.humza.website/api/health` and
+fails if that request fails.
+
+To revoke access, delete or roll the token in the Cloudflare dashboard, then
+remove `CLOUDFLARE_API_TOKEN` from the `production` environment. Deleting the
+environment removes the secret as well. Do not run this workflow to try the
+change.
+
 ## Free plan limits
 
 The public site is on the Workers Free plan. Daily limits reset at 00:00 UTC.
