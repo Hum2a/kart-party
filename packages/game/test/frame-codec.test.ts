@@ -25,10 +25,14 @@ describe("frame codec", () => {
 
   it("buffer and quality scale with round trip", () => {
     expect(interpolationBufferMs(undefined)).toBe(120);
+    expect(interpolationBufferMs(Number.NaN)).toBe(120);
     expect(interpolationBufferMs(40)).toBe(80);
     expect(interpolationBufferMs(900)).toBe(260);
     expect(connectionQuality(30)).toBe("great");
+    expect(connectionQuality(90)).toBe("good");
     expect(connectionQuality(150)).toBe("patchy");
+    expect(connectionQuality(400)).toBe("poor");
     expect(connectionQuality(undefined)).toBe("unknown");
+    expect(connectionQuality(Number.NaN)).toBe("unknown");
   });
 });

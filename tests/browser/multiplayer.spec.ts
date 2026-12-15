@@ -1,5 +1,10 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { kartCpuInput, type KartRaceView, type ServerMessage } from "@kart-party/game";
+import {
+  kartCpuInput,
+  kartTrackCatalogue,
+  type KartRaceView,
+  type ServerMessage,
+} from "@kart-party/game";
 
 // The sustained map-mode race uses its own Chromium launch.
 test.use({ launchOptions: { args: ["--disable-gpu"] } });
@@ -25,7 +30,7 @@ function disableWebGL() {
   } as typeof getContext;
 }
 
-test("home and lobby keep the engine lazy, and two devices can race, rejoin and rematch", async ({
+test("home keeps the engine lazy, and two devices can race, rejoin and rematch", async ({
   page: host,
   browser,
   baseURL,
@@ -73,13 +78,17 @@ test("home and lobby keep the engine lazy, and two devices can race, rejoin and 
   const health = await host.request.get("/api/health");
   expect(await health.json()).toMatchObject({ ok: true });
   await host.goto("/");
-  await expect(host.getByRole("heading", { name: "6 tracks" })).toBeVisible();
+  await expect(
+    host.getByRole("heading", { name: `${kartTrackCatalogue.length} tracks` }),
+  ).toBeVisible();
+  // The home page stays light. The lobby warms the race chunk while the host waits.
+  expect(engineLoads).toEqual([]);
   await host.getByRole("link", { name: "Race friends" }).click();
   await host.getByRole("textbox", { name: "Your name" }).fill("Audit host");
   await host.getByRole("button", { name: "Create a room" }).click();
   await expect(host).toHaveURL(/\/r\/[A-Z]{4}$/);
   await expect(host.getByRole("button", { name: "Start race" })).toBeEnabled();
-  expect(engineLoads).toEqual([]);
+  await expect.poll(() => engineLoads.length).toBeGreaterThan(0);
   for (const [group, value] of [
     ["Laps", "1"],
     ["CPU racers", "0"],
