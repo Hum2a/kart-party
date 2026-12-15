@@ -67,6 +67,17 @@ local Worker. Failed browser runs leave a trace, a screenshot and a video in
 
 Do not skip a test, leave `.only` in, or delete a failing test to go green.
 
+`npm run load-test` opens 50 rooms of 8 bots on the local Worker at
+`http://127.0.0.1:5180`. Add `--spawn` to start `npm run dev` for the run and
+stop it afterwards. The report lists connection errors, the gap between race
+messages, and the memory of this process and of the dev server when it was
+spawned. Any other host is refused. It is not part of continuous integration,
+and it must not be pointed at the public site. One run of the defaults on
+the build machine started all 50 rooms and 400 sockets with no connection
+errors. The gap between race messages was 152 ms at the median and 219 ms at
+the 95th percentile, against the 100 ms tick. The dev server's memory grew
+from about 1.3 GB to 1.8 GB RSS.
+
 `npm run check:assets` reads the production client build and fails when the
 gzip size of the scripts in the home shell exceeds 180 KiB, or when any one
 JavaScript chunk exceeds 195 KiB. It also fails if `robots.txt` or
