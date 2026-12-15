@@ -65,8 +65,7 @@ test("installed app shows release notes and starts driving school and practice o
   await page.getByRole("link", { name: "Driving school" }).click();
   await expect(page.getByText(/^Driving school · Step 1/)).toBeVisible();
   await page.goBack();
-  await page.getByRole("link", { name: "Quick practice" }).click();
-  await page.getByRole("button", { name: "Start quick race" }).click();
+  await page.getByRole("link", { name: "Quick race" }).click();
   await expect(page.getByRole("region", { name: "Race", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Use lightweight map" }).click();
   await expect(page.getByRole("slider", { name: "Steering" })).toBeEnabled();

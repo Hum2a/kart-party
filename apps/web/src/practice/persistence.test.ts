@@ -2,8 +2,10 @@ import { beforeEach, expect, it } from "vitest";
 import { grandPrixNextTrack } from "@kart-party/game";
 import {
   clearSavedCup,
+  readLastPracticeSetup,
   readPracticePreferences,
   readSavedCup,
+  writeLastPracticeSetup,
   writePracticePreferences,
   writeSavedCup,
   type SavedCup,
@@ -105,5 +107,34 @@ it("retains individual local progression counters across races", () => {
     cupsWon: 0,
     chargedDrifts: 4,
     itemHits: 2,
+  });
+});
+
+it("remembers the player's last completed practice setup", () => {
+  expect(readLastPracticeSetup()).toBeNull();
+  expect(
+    writeLastPracticeSetup({
+      mode: "race",
+      trackId: "harbour-v1",
+      cupId: "starter-cup",
+      rules: {
+        laps: 2,
+        cpu: 5,
+        cpuLevel: "hard",
+        items: "all",
+        speedClass: "150",
+        mirror: false,
+        weather: "wet",
+        bumping: true,
+        itemFrequency: "plenty",
+      },
+      showGhost: true,
+      showSplits: true,
+    }),
+  ).toBe(true);
+  expect(readLastPracticeSetup()).toMatchObject({
+    mode: "race",
+    trackId: "harbour-v1",
+    rules: { laps: 2, speedClass: "150", cpuLevel: "hard" },
   });
 });

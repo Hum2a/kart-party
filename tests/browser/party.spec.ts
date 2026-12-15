@@ -35,8 +35,7 @@ test("keeps practice playable when the circuit bundle is unavailable", async ({
 }) => {
   await page.route("**/assets/KartCanvas-*.js", (route) => route.abort());
   await page.goto("/");
-  await page.getByRole("link", { name: "Quick practice" }).click();
-  await page.getByRole("button", { name: "Start quick race" }).click();
+  await page.getByRole("link", { name: "Quick race" }).click();
   await expect(
     page.getByText("3D view unavailable. Driving with the map."),
   ).toBeVisible();

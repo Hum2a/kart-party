@@ -37,8 +37,10 @@ import {
 import { practicePlayerId, type PracticeSetup } from "./local-race";
 import { formatRaceTime, readBest, readGhost, type PracticeMode } from "./records";
 import {
+  readLastPracticeSetup,
   readPracticePreferences,
   readSavedCup,
+  writeLastPracticeSetup,
   writePracticePreferences,
   type SavedCup,
 } from "./persistence";
@@ -66,6 +68,7 @@ export const quickPlan = (): PracticePlan => ({
     name: savedName() || "Racer",
     driver: savedDriver() ?? "racer",
     paint: savedPaint() ?? "flame",
+    body: savedBody() ?? "balanced",
     trackId: kartTrackId,
     laps: 1,
     cpu: 3,
@@ -74,6 +77,28 @@ export const quickPlan = (): PracticePlan => ({
     speedClass: "50",
   },
 });
+
+export function lastPracticePlan(): PracticePlan | null {
+  const saved = readLastPracticeSetup();
+  if (!saved) return null;
+  const timeTrial = saved.mode === "timeTrial";
+  return {
+    mode: saved.mode,
+    cupId: saved.cupId,
+    showSplits: saved.showSplits,
+    setup: {
+      name: savedName() || "Racer",
+      driver: savedDriver() ?? "racer",
+      paint: savedPaint() ?? "flame",
+      body: savedBody() ?? "balanced",
+      trackId: saved.trackId,
+      ...saved.rules,
+      ...(timeTrial ? { cpu: 0, cpuLevel: "normal", items: "off" } : {}),
+      mode: saved.mode,
+      showGhost: saved.showGhost,
+    },
+  };
+}
 
 export const dailyPlan = (date: string): PracticePlan => {
   const daily = dailyChallenge(date);
@@ -283,6 +308,14 @@ export function PracticeSetupForm({
           saveDriver(driver);
           savePaint(paint);
           saveBody(body);
+          writeLastPracticeSetup({
+            mode,
+            trackId,
+            cupId,
+            rules,
+            showGhost,
+            showSplits,
+          });
           onStart({
             mode,
             cupId,

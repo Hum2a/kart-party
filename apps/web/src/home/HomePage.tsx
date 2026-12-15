@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { motion } from "motion/react";
 import {
@@ -6,7 +7,7 @@ import {
   kartTrackCatalogue,
   kartTrackName,
 } from "@kart-party/game";
-import { LinkButton } from "../ui/primitives";
+import { Button, LinkButton } from "../ui/primitives";
 import { SoundButton } from "../audio/SoundSettings";
 import { TrackPreview } from "../race/TrackPreview";
 import { usePrefersReducedMotion } from "../anim/use-reduced-motion";
@@ -16,13 +17,18 @@ import { appVersion, buildCommit } from "../version";
 import { hasSeenRelease } from "../releases/release-seen";
 import { useUpdateReady } from "../pwa/install";
 import { StorageNotice } from "../ui/StorageNotice";
+import { readLastSetupSummary } from "../practice/last-setup";
+import gameplayPreviewUrl from "./media/gameplay.gif";
+import gameplayStillUrl from "./media/screenshot-race.png";
 
 export function HomePage() {
   useMusic("menu");
   const reduced = usePrefersReducedMotion();
+  const [previewPaused, setPreviewPaused] = useState(false);
   const schoolDone = useSetting((value) => value.schoolDone);
   const updateReady = useUpdateReady();
   const unreadRelease = !hasSeenRelease(appVersion);
+  const lastSetup = readLastSetupSummary();
   const today = new Date().toISOString().slice(0, 10);
   const daily = dailyChallenge(today);
   let dailyDone: string[] = [];
@@ -32,6 +38,7 @@ export function HomePage() {
     dailyDone = [];
   }
   const streak = dailyStreak(dailyDone, today);
+  const showAnimatedPreview = !reduced && !previewPaused;
   return (
     <main className="mx-auto grid max-w-5xl gap-10 px-4 pb-16 pt-10 sm:pt-16">
       <StorageNotice />
@@ -61,44 +68,119 @@ export function HomePage() {
         <SoundButton />
       </div>
       <motion.header
-        className="grid gap-5"
+        className="grid items-center gap-6 lg:grid-cols-[1.1fr_0.9fr]"
         initial={{ opacity: 0, y: reduced ? 0 : 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduced ? 0.15 : 0.45, ease: [0.2, 0, 0, 1] }}
       >
-        <div className="chequer h-3 w-28 opacity-80" aria-hidden="true" />
-        <h1 className="wordmark text-6xl leading-[0.9] sm:text-8xl">
-          Kart <span className="text-accent">Party</span>
-        </h1>
-        <p className="max-w-xl text-lg text-muted sm:text-xl">
-          Drift, boost and throw things at your friends. A free kart racer that runs in
-          your browser, on your phone or your laptop.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <LinkButton to="/play" className="min-w-44">
-            Race friends
-          </LinkButton>
-          <LinkButton to="/practice?quick=1" variant="secondary" className="min-w-44">
-            Quick practice
-          </LinkButton>
-          <LinkButton to="/practice" variant="secondary" className="min-w-44">
-            Practise solo
-          </LinkButton>
-          <LinkButton to="/school" variant="secondary" className="min-w-44">
-            Driving school
-          </LinkButton>
+        <div className="grid gap-5">
+          <div className="chequer h-3 w-28 opacity-80" aria-hidden="true" />
+          <h1 className="wordmark text-6xl leading-[0.9] sm:text-8xl">
+            Kart <span className="text-accent">Party</span>
+          </h1>
+          <p className="max-w-xl text-lg text-muted sm:text-xl">
+            Drift, boost and throw things at your friends. A free kart racer that runs
+            in your browser, on your phone or your laptop.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <LinkButton to="/practice?quick=1&go=1" className="min-w-44">
+              Quick race
+            </LinkButton>
+            {lastSetup ? (
+              <LinkButton
+                to="/practice?resume=1"
+                variant="secondary"
+                className="min-w-44"
+              >
+                Race last setup
+              </LinkButton>
+            ) : null}
+          </div>
+          <p className="text-sm text-muted">
+            Quick race jumps straight into 1 lap of Party Ring at 50cc against easy
+            rivals.
+            {lastSetup ? ` Last setup: ${lastSetup}.` : ""}
+          </p>
+        </div>
+        <figure className="panel grid gap-3 p-3">
+          <img
+            src={showAnimatedPreview ? gameplayPreviewUrl : gameplayStillUrl}
+            alt="In-engine gameplay preview of a kart launching and cornering on Party Ring"
+            className="aspect-video w-full rounded-xl border border-line object-cover"
+            decoding="async"
+          />
+          <figcaption className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-muted">
+            <span>Real-renderer preview · Party Ring</span>
+            {reduced ? (
+              <span>Still frame (reduced motion)</span>
+            ) : (
+              <Button
+                variant="secondary"
+                className="min-h-8 px-3 text-sm"
+                onClick={() => setPreviewPaused((value) => !value)}
+              >
+                {previewPaused ? "Play preview" : "Pause preview"}
+              </Button>
+            )}
+          </figcaption>
+        </figure>
+      </motion.header>
+
+      <section aria-labelledby="start-heading" className="grid gap-4">
+        <h2 id="start-heading" className="wordmark text-2xl">
+          Three ways to start
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <article className="panel flex flex-col justify-between gap-4 p-5">
+            <div className="grid gap-2">
+              <h3 className="text-xl font-bold">Practice</h3>
+              <p className="text-muted">
+                Tune single races, Grand Prix cups, and ghost Time Trials — your last
+                setup is remembered.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <LinkButton to="/practice" variant="secondary" className="w-full">
+                Practise solo
+              </LinkButton>
+            </div>
+          </article>
+          <article className="panel flex flex-col justify-between gap-4 p-5">
+            <div className="grid gap-2">
+              <h3 className="text-xl font-bold">Play with friends</h3>
+              <p className="text-muted">
+                Open a four-letter room, share a QR invite, or join Quick Play with up
+                to eight racers.
+              </p>
+            </div>
+            <LinkButton to="/play" variant="secondary" className="w-full">
+              Race friends
+            </LinkButton>
+          </article>
+          <article className="panel flex flex-col justify-between gap-4 p-5">
+            <div className="grid gap-2">
+              <h3 className="text-xl font-bold">Driving school</h3>
+              <p className="text-muted">
+                Six short exercises for braking, charged drifts, rocket starts, items,
+                and recovery.
+              </p>
+            </div>
+            <LinkButton to="/school" variant="secondary" className="w-full">
+              Driving school
+            </LinkButton>
+          </article>
         </div>
         {schoolDone ? null : (
           <section className="panel grid gap-2 p-4" aria-label="Getting started">
-            <h2 className="font-bold">New here?</h2>
+            <h3 className="font-bold">New here?</h3>
             <ol className="list-decimal pl-5 text-muted">
-              <li>Try driving school for braking, drifting and boosts.</li>
-              <li>Race a quick practice against easy rivals.</li>
-              <li>Share a room code and race friends on their phones.</li>
+              <li>Hit Quick race above for an immediate one-lap warm-up.</li>
+              <li>Try Driving school for braking, drifting and boosts.</li>
+              <li>Open Play with friends to share a room code on phones or laptops.</li>
             </ol>
           </section>
         )}
-      </motion.header>
+      </section>
       <section className="panel grid gap-2 p-5" aria-labelledby="daily-heading">
         <h2 id="daily-heading" className="wordmark text-2xl">
           Daily challenge
