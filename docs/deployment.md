@@ -149,3 +149,38 @@ The rule was read back from the API after it was created. It was not tested
 with a burst against production, because those requests would create real
 rooms on the public site. `https://kart.humza.website/` and `/api/health`
 still return 200.
+
+## Security headers
+
+Every response from the site sends the same baseline headers. Static files,
+including the HTML shell, take them from
+[`apps/web/public/_headers`](../apps/web/public/_headers). `/api` responses set
+them in [`apps/worker/src/security-headers.ts`](../apps/worker/src/security-headers.ts).
+A browser test fails if the document, a static asset and an API response
+disagree. The policy is enforced (not report-only). That test also drives a
+practice race, reloads through the offline worker, and opens an online room
+invite including its QR code, and fails if the browser reports a policy
+violation.
+
+| Header                    | Value                                                                                                                                                                                                                                              |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content-Security-Policy   | `default-src 'self'` plus the same-origin script, style, connect and worker sources. Style attributes are allowed because the HUD sets them. Images may be `data:` or `blob:`. Frames and objects are refused, including `frame-ancestors 'none'`. |
+| Strict-Transport-Security | `max-age=15552000; includeSubDomains` (about 180 days). Not preloaded.                                                                                                                                                                             |
+| X-Content-Type-Options    | `nosniff`                                                                                                                                                                                                                                          |
+| Referrer-Policy           | `strict-origin-when-cross-origin`                                                                                                                                                                                                                  |
+| Permissions-Policy        | camera, microphone, geolocation, payment and USB are disabled                                                                                                                                                                                      |
+| X-Frame-Options           | `DENY`                                                                                                                                                                                                                                             |
+
+There is no `upgrade-insecure-requests` directive. Local preview is plain HTTP,
+and that directive would send it to HTTPS. `script-src` does not allow
+`unsafe-eval`. `apps/web/public/zod-jitless.js` is a same-origin script in the
+document head. It sets Zod's `jitless` mode before the module graph loads, so
+Zod does not probe `new Function`. A strict policy would report that probe
+even though Zod catches it.
+
+To relax the policy, change both copies together and re-run the browser check
+in `tests/browser/security-headers.spec.ts`. Prefer a narrower source (for
+example one extra `connect-src` host) over `unsafe-inline` or `*`. Do not add
+a third-party script host unless the game actually loads that script. HSTS
+`includeSubDomains` applies only to names under `kart.humza.website`, not to
+the rest of `humza.website`.

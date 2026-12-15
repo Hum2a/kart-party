@@ -12,6 +12,7 @@ import {
 } from "@kart-party/game";
 import { platformCapacityMessage } from "./capacity.ts";
 import type { KartRoom } from "./room.ts";
+import { applySecurityHeaders } from "./security-headers.ts";
 import rootPackage from "../../../package.json" with { type: "json" };
 
 export { KartRoom } from "./room.ts";
@@ -19,6 +20,21 @@ export { RoomDirectory } from "./directory.ts";
 
 type Bindings = Env;
 const app = new Hono<{ Bindings: Bindings }>();
+
+app.use("*", async (c, next) => {
+  await next();
+  // A WebSocket upgrade response cannot be rebuilt without dropping the
+  // socket. The document that opened it already carries the policy.
+  // Durable Object responses also freeze their headers, so copy them.
+  if (c.res.status === 101 || c.res.webSocket) return;
+  const headers = new Headers(c.res.headers);
+  applySecurityHeaders(headers);
+  c.res = new Response(c.res.body, {
+    status: c.res.status,
+    statusText: c.res.statusText,
+    headers,
+  });
+});
 
 const rooms = (env: Env) => env.KART_ROOM as DurableObjectNamespace<KartRoom>;
 const directory = (env: Env) =>

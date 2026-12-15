@@ -24,7 +24,8 @@ a browser trace, that is said plainly and left for Humza's devices.
 ## Offline cache (#33)
 
 - Install precaches only the core shell: `/`, entry JS/CSS, shared chunks,
-  manifest and icons (13 files). Lazy chunks are runtime-cached on first
+  manifest, icons, `robots.txt` and `sitemap.xml` (20 files on the
+  2026-12-15 build). Lazy chunks are runtime-cached on first
   use with a 120-entry cap; old builds are deleted on activate.
 - Total built client is ~1.8 MB; first visit no longer downloads all of it.
 
