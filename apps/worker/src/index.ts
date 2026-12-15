@@ -10,6 +10,7 @@ import {
   roomCodeSchema,
   validateLeaderboardGhost,
 } from "@kart-party/game";
+import { platformCapacityMessage } from "./capacity.ts";
 import type { KartRoom } from "./room.ts";
 import rootPackage from "../../../package.json" with { type: "json" };
 
@@ -273,5 +274,18 @@ app.post("/api/errors", async (c) => {
 });
 
 app.all("/api/*", (c) => c.json({ error: "not-found" }, 404));
+
+app.onError((error, c) => {
+  const message = platformCapacityMessage(error);
+  if (!message) {
+    console.error(JSON.stringify({ event: "worker-error", name: error.name }));
+    return c.json(
+      { error: "unavailable", message: "Something went wrong. Please try again." },
+      500,
+    );
+  }
+  console.log(JSON.stringify({ event: "platform-capacity" }));
+  return c.json({ error: "capacity", message }, 503);
+});
 
 export default app;
