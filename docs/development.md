@@ -91,7 +91,9 @@ Run those when the mark or a course outline changes, and commit the output.
 The version in the root `package.json` is the game version. Home and Settings
 read it from the build. The steps, including the in-app notes and the tag, are
 in [CONTRIBUTING.md](../CONTRIBUTING.md#release-a-version). Also add the version
-to [CHANGELOG.md](../CHANGELOG.md). `npm run deploy` is for the owner; see
+to [CHANGELOG.md](../CHANGELOG.md). `npm run release -- --notes x.y.z` prints
+that changelog section and a draft GitHub Release command. It does not publish
+the Release or an npm package. `npm run deploy` is for the owner; see
 [Deployment](deployment.md).
 
 ## Test coverage
