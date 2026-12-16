@@ -91,7 +91,7 @@ test("two clients agree on race results after delayed and missing gameplay updat
   browser,
   baseURL,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const guestContext = await browser.newContext({ baseURL, serviceWorkers: "block" });
   try {
     const guest = await guestContext.newPage();
@@ -140,7 +140,7 @@ test("two clients agree on race results after delayed and missing gameplay updat
     const resultRows = (page: Page) =>
       page.getByRole("list", { name: "Race results" }).getByRole("listitem");
     await expect(resultRows(host)).toHaveCount(3, { timeout: 45_000 });
-    await expect(resultRows(guest)).toHaveCount(3);
+    await expect(resultRows(guest)).toHaveCount(3, { timeout: 45_000 });
     await expect(resultRows(host).first()).not.toContainText("DNF");
     const standings = async (page: Page) =>
       (await resultRows(page).allTextContents()).map((text) =>

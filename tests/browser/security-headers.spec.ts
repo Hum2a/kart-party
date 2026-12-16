@@ -65,8 +65,7 @@ test("a practice race, the offline worker and an online room log no CSP violatio
   await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
   expect(await violations(page)).toEqual([]);
 
-  await page.getByRole("link", { name: "Quick practice" }).click();
-  await page.getByRole("button", { name: "Start quick race" }).click();
+  await page.getByRole("link", { name: "Quick race" }).click();
   await expect(page.getByRole("region", { name: "Race", exact: true })).toBeVisible();
   const map = page.getByRole("button", { name: "Use lightweight map" });
   if (await map.isVisible()) await map.click();
