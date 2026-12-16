@@ -219,3 +219,47 @@ example one extra `connect-src` host) over `unsafe-inline` or `*`. Do not add
 a third-party script host unless the game actually loads that script. HSTS
 `includeSubDomains` applies only to names under `kart.humza.website`, not to
 the rest of `humza.website`.
+
+## Caching
+
+Static files take their `Cache-Control` from the same
+[`apps/web/public/_headers`](../apps/web/public/_headers) file as the security
+headers (#18). `/api` responses are not static assets and keep the values set
+in the Worker.
+
+| Path                                                                             | `Cache-Control`                       | Why                                                                                        |
+| :------------------------------------------------------------------------------- | :------------------------------------ | :----------------------------------------------------------------------------------------- |
+| `/assets/*`                                                                      | `public, max-age=31536000, immutable` | Vite content-hashes these filenames, so a change is a new URL.                             |
+| `/icons/*`, `/favicon.svg`                                                       | `public, max-age=31536000, immutable` | Icons change rarely. Rename the file if the artwork ever changes.                          |
+| Everything else, including `/`, SPA routes, `/sw.js` and `/manifest.webmanifest` | `no-cache`                            | The shell, offline worker and manifest must revalidate or a new build can never take over. |
+
+Cloudflare joins duplicate headers from matching `_headers` rules with a
+comma instead of letting the narrower rule win, so the long-lived rules use
+the `! Cache-Control` detach line to remove the `/*` default before setting
+their own value, and they must stay after the `/*` rule. A browser test in
+`tests/browser/security-headers.spec.ts` checks the shell, an asset, the
+icons, `/sw.js` and the manifest.
+
+Verify after a deploy (the asset filename changes every build; take it from
+the home page source):
+
+```sh
+curl -sI https://kart.humza.website/ | grep -i cache-control
+curl -sI https://kart.humza.website/assets/<hashed-file>.js | grep -i cache-control
+curl -sI https://kart.humza.website/sw.js | grep -i cache-control
+curl -sI https://kart.humza.website/manifest.webmanifest | grep -i cache-control
+curl -sI https://kart.humza.website/icons/icon-192.png | grep -i cache-control
+```
+
+### Cloudflare zone settings (owner check)
+
+These are zone settings on `humza.website`, not repository settings, and only
+the account owner can change them. All four are free. Observed from outside
+on 16 December 2026:
+
+| Setting             | Observed state                                                                                              | Action for the owner                                                                                                                                                      |
+| :------------------ | :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Brotli              | On: `Content-Encoding: br` when the client offers it.                                                       | None. Speed → Optimization → Content Optimization → Brotli.                                                                                                               |
+| HTTP/3              | Advertised: `alt-svc: h3=":443"; ma=86400`.                                                                 | None. Network → HTTP/3 (with QUIC).                                                                                                                                       |
+| Always Use HTTPS    | Off, or not applied to this host: `http://kart.humza.website/` returns 200 instead of redirecting to HTTPS. | Turn it on: SSL/TLS → Edge Certificates → Always Use HTTPS. Note it applies to the whole `humza.website` zone, so check the other subdomains are happy to redirect first. |
+| Minimum TLS Version | TLS 1.2: 1.0 and 1.1 handshakes are refused, 1.2 and 1.3 succeed.                                           | None. SSL/TLS → Edge Certificates → Minimum TLS Version.                                                                                                                  |
