@@ -1,3 +1,7 @@
+import {
+  createKartPowers, createKartProjectiles, launchKartProjectile,
+  projectKartProjectiles, stepKartProjectiles, type KartProjectileActor, type KartProjectileContext,
+} from "@kart-party/game";
 import { describe, expect, it } from "vitest";
 import { incomingItem, type ItemSnapshot } from "./incoming-item";
 
@@ -42,4 +46,57 @@ describe("incoming projectile warning", () => {
       incomingItem({ ...snapshot(600, 10), raceId: "old" }, snapshot(700, 6.5), driver),
     ).toBeUndefined();
   });
+});
+
+
+// Exercise the production collision rulebook, not a fabricated hit or miss.
+// The steering path is a deterministic fixture, not a human reaction claim.
+it.each([100, 150, 200])("preserves authoritative hit vs dodge at %i ms RTT", (rtt) => {
+  const context: KartProjectileContext = { trackId: "party-ring-v1", walls: () => [] };
+  const makeActor = (playerId: string, x: number, number: number): KartProjectileActor => ({
+    playerId, x, number, status: "RACING", z: 0, heading: 0, height: 0,
+    progress: number / 10, power: createKartPowers(),
+  });
+
+  function replay(dodge: boolean) {
+    let actors: readonly KartProjectileActor[] = [makeActor("a", 0, 1), makeActor("b", 35, 2)];
+    const launched = launchKartProjectile(createKartProjectiles(), "tennis", actors[0]!, actors, context);
+    expect(launched.accepted).toBe(true);
+    let world = launched.world;
+    let warningAt: number | undefined;
+    let previous: ItemSnapshot | undefined;
+    const hits: number[] = [];
+
+    for (let at = 20; at <= 1100; at += 20) {
+      const target = actors[1]!;
+      // 60 ms scripted reaction plus the one-way return to the server.
+      const moveAfter = warningAt === undefined ? Infinity : warningAt + 60 + rtt / 2;
+      const z = dodge ? Math.max(0, Math.min(4, (at - moveAfter) * 0.025)) : 0;
+      const next = stepKartProjectiles(world, [actors[0]!, {
+        ...target, z, previous: { x: target.x, z: target.z, height: target.height },
+      }], at, context);
+      world = next.world;
+      actors = next.actors;
+      hits.push(...next.hits.filter((hit) => hit.kind === "hit" && hit.playerId === "b").map((hit) => hit.atMs));
+
+      if (at % 100 === 0) {
+        const current = { raceId: "race", elapsedMs: at, items: projectKartProjectiles(world) };
+        if (warningAt === undefined && previous &&
+          incomingItem(previous, current, { ...driver, x: target.x, z: target.z }) === "tennis") {
+          warningAt = at + rtt / 2;
+        }
+        previous = current;
+      }
+    }
+    return { warningAt, hits, slowedUntil: actors[1]!.power.slowedUntil };
+  }
+
+  const held = replay(false);
+  const dodged = replay(true);
+  expect(held.hits).toHaveLength(1);
+  expect(held.warningAt).toBeLessThan(held.hits[0]!);
+  expect(held.slowedUntil).toBeGreaterThan(held.hits[0]!);
+  expect(dodged.warningAt).toBe(held.warningAt);
+  expect(dodged.hits).toEqual([]);
+  expect(dodged.slowedUntil).toBe(0);
 });
