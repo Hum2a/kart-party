@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { incomingItem, type ItemSnapshot } from "./incoming-item";
 import { AnimatePresence, motion } from "motion/react";
 import type { KartRaceView } from "@kart-party/game";
 import { ordinal, raceLaps } from "./race-callouts";
@@ -23,6 +25,25 @@ export function KartRaceHud({
   banner?: RaceBanner;
   reduced: boolean;
 }) {
+  const previous = useRef<ItemSnapshot | undefined>(undefined);
+  const [warning, setWarning] = useState<ReturnType<typeof incomingItem>>();
+  useEffect(() => {
+    if (race.ended || self.status !== "RACING" || race.presentation?.version !== 3) {
+      previous.current = undefined;
+      setWarning(undefined);
+      return;
+    }
+    const current = {
+      raceId: race.raceId,
+      elapsedMs: race.elapsedMs,
+      items: race.presentation.items.projectiles,
+    };
+    const before = previous.current;
+    if (before?.raceId === current.raceId && before.elapsedMs === current.elapsedMs)
+      return;
+    previous.current = current;
+    setWarning(before ? incomingItem(before, current, self) : undefined);
+  }, [race, self]);
   const laps = raceLaps(race);
   const lap = Math.min(laps, self.lap ?? 1);
   const count = race.participantCount ?? race.participants.length;
@@ -51,6 +72,11 @@ export function KartRaceHud({
       {laps > 1 ? (
         <p className="kart-race-lap" data-final={lap === laps || undefined}>
           Lap {lap}/{laps}
+        </p>
+      ) : null}
+      {warning ? (
+        <p role="status" className="kart-incoming-item">
+          {warning === "homing" ? "Incoming homing bolt" : "Incoming tennis ball"}
         </p>
       ) : null}
       <RaceRivals race={race} place={place} selfPlayerId={self.playerId} />

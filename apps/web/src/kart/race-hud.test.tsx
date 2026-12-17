@@ -172,3 +172,31 @@ it("names the drivers one place ahead and behind", () => {
     behind: undefined,
   });
 });
+
+it("announces an approaching projectile and clears it after a miss", () => {
+  const rows: Row[] = [{ id: "b", place: 1 }];
+  const at = (elapsedMs: number, x: number, z = 0) =>
+    view(rows, {
+      elapsedMs,
+      presentation: {
+        version: 3,
+        items: {
+          projectiles: [{ id: "t", kind: "tennis", x, z, height: 0, createdAt: 0 }],
+        },
+      } as KartRaceView["presentation"],
+    });
+  const renderHud = (race: KartRaceView) => (
+    <KartRaceHud
+      race={race}
+      self={{ ...race.participants[0]!, x: 0, z: 0, heading: 0, speed: 0 }}
+      place={1}
+      reduced
+    />
+  );
+  const rendered = render(renderHud(at(500, 17.5)));
+  expect(screen.queryByText("Incoming tennis ball")).toBeNull();
+  rendered.rerender(renderHud(at(600, 14)));
+  expect(screen.getByRole("status").textContent).toBe("Incoming tennis ball");
+  rendered.rerender(renderHud(at(700, 10.5, 6)));
+  expect(screen.queryByText("Incoming tennis ball")).toBeNull();
+});
