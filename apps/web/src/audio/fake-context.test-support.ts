@@ -1,8 +1,28 @@
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 import type { AudioCtx } from "./mixer";
 
+export interface FakeAudioParam {
+  value: number;
+  setTargetAtTime: Mock;
+  setValueAtTime: Mock;
+  exponentialRampToValueAtTime: Mock;
+  linearRampToValueAtTime: Mock;
+  cancelScheduledValues: Mock;
+}
+
+export interface FakeAudioContext {
+  context: Omit<AudioCtx, "currentTime" | "state"> & {
+    currentTime: number;
+    state: AudioContextState;
+    createOscillator: Mock;
+    resume: Mock;
+  };
+  oscillators: { type: string; frequency: FakeAudioParam; start: Mock; stop: Mock }[];
+  sources: { start: Mock }[];
+}
+
 /** A recording stand-in for AudioContext: enough of the graph API for the game's audio. */
-export function fakeAudioContext() {
+export function fakeAudioContext(): FakeAudioContext {
   const param = (value = 0) => ({
     value,
     setTargetAtTime: vi.fn(),
@@ -12,13 +32,8 @@ export function fakeAudioContext() {
     cancelScheduledValues: vi.fn(),
   });
   const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
-  const oscillators: {
-    type: string;
-    frequency: ReturnType<typeof param>;
-    start: ReturnType<typeof vi.fn>;
-    stop: ReturnType<typeof vi.fn>;
-  }[] = [];
-  const sources: { start: ReturnType<typeof vi.fn> }[] = [];
+  const oscillators: FakeAudioContext["oscillators"] = [];
+  const sources: FakeAudioContext["sources"] = [];
   const context = {
     currentTime: 1,
     sampleRate: 8_000,
@@ -69,7 +84,7 @@ export function fakeAudioContext() {
     }),
   };
   return {
-    context: context as unknown as AudioCtx & typeof context,
+    context: context as unknown as FakeAudioContext["context"],
     oscillators,
     sources,
   };
