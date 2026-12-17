@@ -55,6 +55,36 @@ test("the shell, an asset and the API send security headers", async ({ request }
   }
 });
 
+test("hashed assets and icons cache for a year, the shell revalidates", async ({
+  request,
+}) => {
+  const immutable = "public, max-age=31536000, immutable";
+
+  const home = await request.get("/");
+  expect(home.headers()["cache-control"]).toBe("no-cache");
+
+  // The entry script is a content-hashed /assets/* file named by the shell.
+  const assetPath = (await home.text()).match(/\/assets\/[^" ]+\.js/)?.[0];
+  expect(assetPath, "entry asset in shell").toBeTruthy();
+  const asset = await request.get(assetPath!);
+  expect(asset.ok()).toBeTruthy();
+  expect(asset.headers()["cache-control"]).toBe(immutable);
+  expectHeaders(new Headers(asset.headers()));
+
+  for (const path of ["/icons/icon-192.png", "/favicon.svg"]) {
+    const response = await request.get(path);
+    expect(response.ok(), path).toBeTruthy();
+    expect(response.headers()["cache-control"], path).toBe(immutable);
+  }
+
+  // These must revalidate or a new build can never take over.
+  for (const path of ["/sw.js", "/manifest.webmanifest"]) {
+    const response = await request.get(path);
+    expect(response.ok(), path).toBeTruthy();
+    expect(response.headers()["cache-control"], path).toBe("no-cache");
+  }
+});
+
 test("a practice race, the offline worker and an online room log no CSP violations", async ({
   page,
   context,
