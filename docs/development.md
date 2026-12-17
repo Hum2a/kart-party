@@ -65,6 +65,14 @@ Workers test runtime). `npm run test:e2e` plays the built client against the
 local Worker. Failed browser runs leave a trace, a screenshot and a video in
 `test-results/`.
 
+Mobile visual baselines live in `tests/browser/__screenshots__/` and run in the
+`mobile-iphone` (390 x 664) and `mobile-pixel` (412 x 839) Playwright projects.
+Run just those with `npx playwright test --project=mobile-iphone --project=mobile-pixel`.
+They capture Home, the practice setup, an online lobby, the race HUD and the
+results screen. Baselines are rendered in Linux CI; update them with
+`--update-snapshots` only in a pull request carrying the `update-screenshots`
+label. The Checks workflow rejects screenshot baseline changes without it.
+
 CodeQL analyses JavaScript and TypeScript on pull requests, on `main`, and
 every Monday. Dependency review comments on pull requests once the repository
 owner enables Settings → Code security → Dependency graph. Alerts are triaged
