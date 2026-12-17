@@ -36,6 +36,12 @@ test.describe("mobile visual baselines", () => {
       page.getByRole("heading", { name: "Kart Party", exact: true }),
     ).toBeVisible();
     await page.evaluate(triggerScrollAnimations);
+    // Fixed box for the masked version link: its build commit changes per commit
+    // and glyph widths would otherwise change the mask width.
+    await page.addStyleTag({
+      content:
+        'footer a[href="/whats-new"] { display: inline-flex; width: 14rem; overflow: hidden; white-space: nowrap; }',
+    });
     await page.waitForTimeout(400);
     await expect(page).toHaveScreenshot("home.png", {
       fullPage: true,
