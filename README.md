@@ -283,17 +283,17 @@ npm run deploy
 
 ## Documentation
 
-| Guide                                                   | What You Will Find                                                                                                                                                                                |
-| :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [**Architecture Deep Dive**](docs/architecture.md)      | `RaceSession` lifecycle, `KartRoom` Durable Object alarm loop, SQLite persistence, room-authoritative crossings and finishes (legacy device-timed races removed), and adaptive Three.js rendering |
-| [**HTTP & WebSocket Protocol**](docs/protocol.md)       | REST endpoints, WebSocket upgrade flow, all Zod-validated `ClientMessage` & `ServerMessage` payloads, and rate limits                                                                             |
-| [**Gameplay & Tuning Reference**](docs/gameplay.md)     | Physics constants, drift & slipstream math, launch timing, item weights, track specs, and CPU roster                                                                                              |
-| [**Development**](docs/development.md)                  | Local workflow, where to change the rules, the client and the room, and how the test suites fit together                                                                                          |
-| [**Deployment**](docs/deployment.md)                    | How the live Worker on `kart.humza.website` is built and published                                                                                                                                |
-| [**Performance**](docs/performance.md)                  | Measured bundle, offline-cache, adaptive-quality and room-load numbers, with real-device checks still to confirm                                                                                  |
-| [**Release checklist**](CONTRIBUTING.md#release-checks) | The checks to run against a release commit, including fresh-profile, offline, update and small-phone passes                                                                                       |
-| [**Contributing Guide**](CONTRIBUTING.md)               | Workspace rules, British English copy guidelines, verification checklist, and PR expectations                                                                                                     |
-| [**Third-Party Notices**](THIRD_PARTY_NOTICES.md)       | Provenance notes and MIT attribution for the adapted kart handling model                                                                                                                          |
+| Guide                                               | What You Will Find                                                                                                                                                                                |
+| :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [**Architecture Deep Dive**](docs/architecture.md)  | `RaceSession` lifecycle, `KartRoom` Durable Object alarm loop, SQLite persistence, room-authoritative crossings and finishes (legacy device-timed races removed), and adaptive Three.js rendering |
+| [**HTTP & WebSocket Protocol**](docs/protocol.md)   | REST endpoints, WebSocket upgrade flow, all Zod-validated `ClientMessage` & `ServerMessage` payloads, and rate limits                                                                             |
+| [**Gameplay & Tuning Reference**](docs/gameplay.md) | Physics constants, drift & slipstream math, launch timing, item weights, track specs, and CPU roster                                                                                              |
+| [**Development**](docs/development.md)              | Local workflow, where to change the rules, the client and the room, and how the test suites fit together                                                                                          |
+| [**Deployment**](docs/deployment.md)                | How the live Worker on `kart.humza.website` is built and published                                                                                                                                |
+| [**Performance**](docs/performance.md)              | Measured bundle, offline-cache, adaptive-quality and room-load numbers, with real-device checks still to confirm                                                                                  |
+| [**Release checklist**](docs/release-checklist.md)  | Candidate matrix, release commands, owner approvals, post-deploy smoke checks and rollback steps                                                                                                  |
+| [**Contributing Guide**](CONTRIBUTING.md)           | Workspace rules, British English copy guidelines, verification checklist, and PR expectations                                                                                                     |
+| [**Third-Party Notices**](THIRD_PARTY_NOTICES.md)   | Provenance notes and MIT attribution for the adapted kart handling model                                                                                                                          |
 
 ---
 
