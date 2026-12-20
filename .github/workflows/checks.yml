@@ -69,20 +69,9 @@ jobs:
           set -euo pipefail
           node scripts/check-web-assets.mjs --json > /tmp/head-assets.json
           git worktree add --detach /tmp/kart-main origin/main
-          mkdir -p /tmp/kart-main/node_modules
-          ln -s "$GITHUB_WORKSPACE/node_modules/.bin" /tmp/kart-main/node_modules/.bin
-          for entry in node_modules/*; do
-            name="$(basename "$entry")"
-            if [ "$name" = "@kart-party" ]; then
-              continue
-            fi
-            ln -s "$GITHUB_WORKSPACE/$entry" "/tmp/kart-main/node_modules/$name"
-          done
-          mkdir -p /tmp/kart-main/node_modules/@kart-party
-          ln -s /tmp/kart-main/packages/game /tmp/kart-main/node_modules/@kart-party/game
-          ln -s /tmp/kart-main/apps/web /tmp/kart-main/node_modules/@kart-party/web
-          ln -s /tmp/kart-main/apps/worker /tmp/kart-main/node_modules/@kart-party/worker
-          npm run build --prefix /tmp/kart-main
+          # Use the baseline worktree's own lockfile: workspace-local deps such as
+          # @cloudflare/vite-plugin live under apps/web/node_modules, not only root node_modules.
+          (cd /tmp/kart-main && npm ci && npm run build)
           node scripts/check-web-assets.mjs --dist /tmp/kart-main/apps/web/dist/client --json --sizes-only > /tmp/main-assets.json
           node scripts/asset-diff.mjs /tmp/head-assets.json /tmp/main-assets.json | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm exec -- playwright install --with-deps chromium
