@@ -60,6 +60,10 @@ a trace, screenshot and video for failed runs in `test-results/`.
 
 ## Release a version
 
+The full release candidate matrix, owner approval gates and rollback steps are
+in [docs/release-checklist.md](docs/release-checklist.md). Only the owner
+(Humza) approves, merges, tags, deploys or publishes a release.
+
 1. Commit the tested game changes and prepend a player-facing entry to
    [release notes](apps/web/src/releases/releases.json). Give it the next version,
    a title, summary and a short list of changes. Use an ISO date if the release
@@ -80,6 +84,10 @@ a trace, screenshot and video for failed runs in `test-results/`.
    package. The owner publishes the draft.
 
 ## Release checks
+
+The release candidate matrix and owner-run rollback runbook are in
+[docs/release-checklist.md](docs/release-checklist.md). The manual passes below
+are the evidence rows that cannot be replaced by automation.
 
 - Run the checks above against the intended release commit.
 - In a fresh browser profile, open the site, start a short practice race and create an online room. Join it on a second device, ready the racers and refresh one device during the race. Confirm the result and rematch.

@@ -78,8 +78,19 @@ repository setting, and this change does not create it. Add it once, by hand:
 
 `npm run deploy` still builds with `CLOUDFLARE_ENV=production` and runs
 `wrangler deploy` with no preview flag. `workers_dev` stays off. After the
-deploy, the workflow requests `https://kart.humza.website/api/health` and
-fails if that request fails.
+deploy, the workflow runs the smoke test
+(`node scripts/smoke.mjs https://kart.humza.website`) and fails if any check
+fails. The smoke test checks `/api/health`, the HTML shell, `robots.txt` and
+`manifest.webmanifest`, creates one room, joins it over WebSocket and expects
+a `welcome` after `hello`. It never touches or deletes existing rooms, and
+the room it creates is left to expire by the normal idle timeout. It refuses
+hosts other than `kart.humza.website` and localhost, so it is also safe to run
+locally against `npm run dev`:
+
+```sh
+npm run dev
+npm run smoke -- http://127.0.0.1:5180
+```
 
 To revoke access, delete or roll the token in the Cloudflare dashboard, then
 remove `CLOUDFLARE_API_TOKEN` from the `production` environment. Deleting the
