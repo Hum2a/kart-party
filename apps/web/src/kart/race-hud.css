@@ -352,3 +352,13 @@
 .kart-race-rivals span[data-side="ahead"] {
   color: var(--highlight);
 }
+
+.kart-incoming-item {
+  margin: 0;
+  border-radius: var(--radius-control);
+  padding: 0.15rem 0.55rem;
+  font-weight: 800;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--line);
+}
