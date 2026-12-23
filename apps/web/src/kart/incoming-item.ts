@@ -6,7 +6,9 @@ export type ItemSnapshot = {
   elapsedMs: number;
   items: readonly KartProjectilePose[];
 };
-const LOOKAHEAD_SECONDS = 0.4;
+// Allow enough lead for a 200 ms round trip and the next 100 ms room frame.
+// This remains an advisory straight-line estimate, not a collision verdict.
+const LOOKAHEAD_SECONDS = 0.65;
 const WARNING_RADIUS = 2;
 
 /** Cosmetic only. Compare two server poses; never simulate bounces, award hits,
